@@ -1,0 +1,6 @@
+{% extends "studio/base.html" %}
+{% block title %}{{ campaign.name }}{% endblock %}
+{% block content %}
+<h1>{{ campaign.name }}</h1>
+<p>{{ campaign.get_status_display }}</p>
+{% endblock %}
