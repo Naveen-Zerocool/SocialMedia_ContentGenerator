@@ -16,7 +16,19 @@ RUN apt-get update \
         fonts-noto-cjk \
         fonts-dejavu-core \
         libfribidi0 \
+        ca-certificates \
     && rm -rf /var/lib/apt/lists/*
+
+# Optional extra trusted certificates (antivirus HTTPS scanning or a company
+# proxy). See certs/README.md. With no *.crt files this changes nothing.
+COPY certs/ /tmp/certs/
+RUN find /tmp/certs -name '*.crt' -exec cp {} /usr/local/share/ca-certificates/ \; \
+    && update-ca-certificates \
+    && rm -rf /tmp/certs
+# Make pip, Python's ssl module and HTTP clients use the system trust store.
+ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
+    REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
+    PIP_CERT=/etc/ssl/certs/ca-certificates.crt
 
 WORKDIR /app
 

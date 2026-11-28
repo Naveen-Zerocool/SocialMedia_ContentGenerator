@@ -27,3 +27,6 @@ Thumbs.db
 
 # Local tooling
 .claude/
+
+# Machine-specific trusted certificates (see certs/README.md)
+certs/*.crt
