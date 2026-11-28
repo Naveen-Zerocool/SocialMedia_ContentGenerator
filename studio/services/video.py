@@ -79,8 +79,10 @@ def build_command(
     for frame in frames:
         cmd += ["-i", str(frame)]
     audio_index = len(frames)
-    # Silent stereo track (music is added in a later step).
-    cmd += ["-f", "lavfi", "-t", str(timing.total), "-i", f"anullsrc=channel_layout=stereo:sample_rate={codec['audio_rate']}"]
+    if music_path:
+        cmd += ["-stream_loop", "-1", "-i", str(music_path)]
+    else:
+        cmd += ["-f", "lavfi", "-t", str(timing.total), "-i", f"anullsrc=channel_layout=stereo:sample_rate={codec['audio_rate']}"]
 
     filters = []
     for i in range(len(frames)):
@@ -114,7 +116,13 @@ def build_command(
         f"scale=in_range=pc:out_range=tv,format=yuv420p[vout]"
     )
 
-    filters.append(f"[{audio_index}:a]atrim=duration={timing.total:.3f},asetpts=PTS-STARTPTS[aout]")
+    fade_out = min(2.0, timing.total / 3)
+    filters.append(
+        f"[{audio_index}:a]atrim=duration={timing.total:.3f},asetpts=PTS-STARTPTS,"
+        f"afade=t=in:d={min(1.0, timing.total / 4):.3f},"
+        f"afade=t=out:st={timing.total - fade_out:.3f}:d={fade_out:.3f},"
+        f"loudnorm=I=-14:TP=-1.5:LRA=11,aresample={codec['audio_rate']}[aout]"
+    )
 
     cmd += [
         "-filter_complex", ";".join(filters),
@@ -150,3 +158,17 @@ def render_video(
     if result.returncode != 0:
         raise RenderError(f"ffmpeg failed: {result.stderr.strip()[-1500:]}")
     return timing
+
+
+def extract_thumbnail(video_path: str | Path, out_path: str | Path, size: tuple[int, int], at: float = 1.0) -> None:
+    """Save one frame of the video as a JPEG of ``size``."""
+    w, h = size
+    cmd = [
+        _ffmpeg(), "-y", "-v", "error", "-ss", f"{at:.2f}", "-i", str(video_path),
+        "-frames:v", "1",
+        "-vf", f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}",
+        "-q:v", "3", str(out_path),
+    ]
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    if result.returncode != 0:
+        raise RenderError(f"Thumbnail extraction failed: {result.stderr.strip()[-500:]}")
