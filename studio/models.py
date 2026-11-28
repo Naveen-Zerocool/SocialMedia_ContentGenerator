@@ -203,3 +203,145 @@ class CampaignTarget(models.Model):
             platforms.get_format(self.platform, self.format)
         except platforms.UnsupportedFormat as exc:
             raise ValidationError(str(exc)) from exc
+
+
+class DayPost(models.Model):
+    """The content for one day of a campaign: which images and which music."""
+
+    campaign = models.ForeignKey(Campaign, on_delete=models.CASCADE, related_name="day_posts")
+    day_number = models.PositiveSmallIntegerField()
+    date = models.DateField()
+    images = models.ManyToManyField(ImageAsset, through="DayPostImage", related_name="day_posts")
+    music = models.ForeignKey(MusicTrack, null=True, blank=True, on_delete=models.SET_NULL, related_name="day_posts")
+    theme = models.CharField(
+        max_length=255, blank=True, help_text="Optional angle for this day's text (filled in by the AI)."
+    )
+
+    class Meta:
+        unique_together = [("campaign", "day_number")]
+        ordering = ["campaign", "day_number"]
+
+    def __str__(self):
+        return f"{self.campaign} - day {self.day_number}"
+
+    def ordered_images(self):
+        return [link.image for link in self.image_links.select_related("image").order_by("position")]
+
+    def captions(self) -> list[str]:
+        return [link.caption for link in self.image_links.order_by("position")]
+
+
+class DayPostImage(models.Model):
+    day_post = models.ForeignKey(DayPost, on_delete=models.CASCADE, related_name="image_links")
+    image = models.ForeignKey(ImageAsset, on_delete=models.CASCADE)
+    position = models.PositiveSmallIntegerField()
+    caption = models.CharField(max_length=200, blank=True, help_text="Text drawn on this image (optional).")
+
+    class Meta:
+        ordering = ["position"]
+        unique_together = [("day_post", "position")]
+
+    def __str__(self):
+        return f"{self.day_post} #{self.position}"
+
+
+def _output_upload_to(instance, filename):
+    out = instance.output if isinstance(instance, OutputFile) else instance
+    day = out.day_post
+    return f"outputs/campaign_{day.campaign_id}/day_{day.day_number:02d}/{out.target.platform}_{out.target.format}/{filename}"
+
+
+class PlatformOutput(models.Model):
+    """The rendered media and generated text for one day on one platform/format."""
+
+    PENDING = "pending"
+    RENDERING = "rendering"
+    DONE = "done"
+    FAILED = "failed"
+    STATUS_CHOICES = [(PENDING, "Pending"), (RENDERING, "Rendering"), (DONE, "Done"), (FAILED, "Failed")]
+
+    day_post = models.ForeignKey(DayPost, on_delete=models.CASCADE, related_name="outputs")
+    target = models.ForeignKey(CampaignTarget, on_delete=models.CASCADE, related_name="outputs")
+
+    # Media
+    media_status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=PENDING)
+    media_error = models.TextField(blank=True)
+    thumbnail = models.ImageField(upload_to=_output_upload_to, blank=True)
+    width = models.PositiveIntegerField(null=True, blank=True)
+    height = models.PositiveIntegerField(null=True, blank=True)
+    duration = models.FloatField(null=True, blank=True)
+
+    # Text
+    text_status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=PENDING)
+    text_error = models.TextField(blank=True)
+    text_is_placeholder = models.BooleanField(default=False)
+    title = models.CharField(max_length=300, blank=True)
+    description = models.TextField(blank=True)
+    caption = models.TextField(blank=True)
+    tags = models.JSONField(default=list, blank=True)
+    hashtags = models.JSONField(default=list, blank=True)
+    extra = models.JSONField(default=dict, blank=True)
+
+    # Posting
+    posted = models.BooleanField(default=False)
+    posted_at = models.DateTimeField(null=True, blank=True)
+    post_url = models.URLField(blank=True)
+
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = [("day_post", "target")]
+        ordering = ["day_post__day_number", "target__platform", "target__format"]
+
+    def __str__(self):
+        return f"{self.day_post} / {self.target}"
+
+    @property
+    def spec(self):
+        return self.target.spec
+
+    @property
+    def is_video(self) -> bool:
+        return self.spec.is_video
+
+    @property
+    def status(self) -> str:
+        """Combined status for display."""
+        states = {self.media_status, self.text_status}
+        if self.FAILED in states:
+            return self.FAILED
+        if states == {self.DONE}:
+            return self.DONE
+        if self.RENDERING in states or self.DONE in states:
+            return self.RENDERING
+        return self.PENDING
+
+    def ordered_files(self):
+        return list(self.files.order_by("position"))
+
+    def hashtag_string(self) -> str:
+        return " ".join(f"#{h.lstrip('#')}" for h in self.hashtags)
+
+
+class OutputFile(models.Model):
+    """A file in an output: one video, or each image of a carousel."""
+
+    VIDEO = "video"
+    IMAGE = "image"
+    KIND_CHOICES = [(VIDEO, "Video"), (IMAGE, "Image")]
+
+    output = models.ForeignKey(PlatformOutput, on_delete=models.CASCADE, related_name="files")
+    file = models.FileField(upload_to=_output_upload_to, max_length=300)
+    kind = models.CharField(max_length=8, choices=KIND_CHOICES)
+    position = models.PositiveSmallIntegerField(default=0)
+    size_bytes = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        ordering = ["position"]
+
+    def __str__(self):
+        return os.path.basename(self.file.name)
+
+    @property
+    def filename(self):
+        return os.path.basename(self.file.name)
