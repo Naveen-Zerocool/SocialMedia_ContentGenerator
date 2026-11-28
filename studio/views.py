@@ -1,10 +1,12 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import actions
+from . import actions, tasks
 from .models import Campaign, PlatformOutput
 from .presenters import build_panel
 from .services.ai import claude
@@ -67,6 +69,83 @@ def campaign_action(request, pk, action):
     except actions.ActionRefused as exc:
         messages.warning(request, str(exc))
     return redirect("studio:campaign_detail", pk=pk)
+
+
+@login_required
+def campaign_status(request, pk):
+    """JSON used by progress.js to update the page while rendering."""
+    campaign = get_object_or_404(Campaign, pk=pk)
+    outputs = PlatformOutput.objects.filter(day_post__campaign=campaign).values(
+        "pk", "media_status", "text_status", "posted"
+    )
+    states = {}
+    for o in outputs:
+        pair = {o["media_status"], o["text_status"]}
+        if o["posted"]:
+            state = "posted"
+        elif PlatformOutput.FAILED in pair:
+            state = PlatformOutput.FAILED
+        elif pair == {PlatformOutput.DONE}:
+            state = PlatformOutput.DONE
+        elif PlatformOutput.RENDERING in pair or PlatformOutput.DONE in pair:
+            state = PlatformOutput.RENDERING
+        else:
+            state = PlatformOutput.PENDING
+        states[o["pk"]] = state
+    return JsonResponse(
+        {
+            "status": campaign.status,
+            "status_display": campaign.get_status_display(),
+            "message": campaign.status_message,
+            "busy": campaign.is_busy,
+            "progress": campaign.progress(),
+            "outputs": states,
+        }
+    )
+
+
+def _split_tags(value: str, sep: str | None) -> list[str]:
+    parts = value.split(sep) if sep else value.replace(",", " ").split()
+    return [p.strip().lstrip("#") for p in parts if p.strip().lstrip("#")]
+
+
+@login_required
+@require_POST
+def output_action(request, pk, action):
+    output = get_object_or_404(PlatformOutput.objects.select_related("day_post__campaign", "target"), pk=pk)
+    day = output.day_post
+    if action == "save":
+        fields = {}
+        for name in ("title", "description", "caption"):
+            if name in request.POST:
+                fields[name] = request.POST[name].strip()
+        if "hashtags" in request.POST:
+            fields["hashtags"] = _split_tags(request.POST["hashtags"], None)
+        if "tags" in request.POST:
+            fields["tags"] = _split_tags(request.POST["tags"], ",")
+        if fields:
+            fields["text_is_placeholder"] = False
+            PlatformOutput.objects.filter(pk=pk).update(**fields)
+        messages.success(request, f"Saved your changes for {output.target}.")
+    elif action == "regenerate-text":
+        tasks.queue_output(output, media=False, text=True)
+        messages.info(request, f"Writing new text for {output.target}…")
+    elif action == "rerender":
+        tasks.queue_output(output, media=True, text=False)
+        messages.info(request, f"Re-rendering {output.target}…")
+    elif action == "toggle-posted":
+        if output.posted:
+            PlatformOutput.objects.filter(pk=pk).update(posted=False, posted_at=None, post_url="")
+            messages.info(request, f"Marked {output.target} as not posted.")
+        else:
+            PlatformOutput.objects.filter(pk=pk).update(
+                posted=True, posted_at=timezone.now(), post_url=request.POST.get("post_url", "").strip()
+            )
+            messages.success(request, f"Marked {output.target} as posted.")
+    else:
+        raise Http404("Unknown action")
+    url = reverse("studio:day_detail", args=[day.campaign_id, day.day_number])
+    return redirect(f"{url}#tab-{output.pk}")
 
 
 @login_required

@@ -26,7 +26,7 @@
   </div>
 </div>
 
-<div class="card" id="status-card" data-busy="{{ campaign.is_busy|yesno:'1,0' }}">
+<div class="card" id="status-card" data-status-url="{% url 'studio:campaign_status' campaign.pk %}" data-busy="{{ campaign.is_busy|yesno:'1,0' }}">
   <div class="header-row" style="margin:0">
     <span class="chip {{ campaign.status }}" id="status-chip">{{ campaign.get_status_display }}</span>
     <span class="small muted" id="progress-text">{{ progress.percent }}% · {{ progress.posted }} of {{ progress.outputs }} posted</span>
@@ -45,7 +45,7 @@
       <strong>Day {{ row.day.day_number }}</strong> <span class="muted small">{{ row.day.date|date:"D, M j" }}</span>
       <div class="chips">
         {% for o in row.outputs %}
-        <span class="chip {% if o.posted %}posted{% else %}{{ o.status }}{% endif %}" data-output="{{ o.pk }}" title="{{ o.target }}">{{ o.target.get_platform_display }}{% if o.posted %} ✓{% endif %}</span>
+        <span class="chip {% if o.posted %}posted{% else %}{{ o.status }}{% endif %}" data-output="{{ o.pk }}" data-label="platform" title="{{ o.target }}">{{ o.target.get_platform_display }}{% if o.posted %} ✓{% endif %}</span>
         {% endfor %}
       </div>
     </div>
@@ -56,3 +56,4 @@
 <p class="muted" style="margin-top:20px">No days yet. Click <em>Generate content</em> to plan and create them.</p>
 {% endif %}
 {% endblock %}
+{% block scripts %}{% load static %}<script src="{% static 'studio/progress.js' %}"></script>{% endblock %}

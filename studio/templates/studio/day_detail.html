@@ -94,6 +94,26 @@
           <textarea class="full-post" rows="6" readonly></textarea>
         </div>
         {% endif %}
+
+        <div class="actions">
+          <button class="btn" formaction="{% url 'studio:output_action' o.pk 'save' %}">Save changes</button>
+          <button class="btn" formaction="{% url 'studio:output_action' o.pk 'regenerate-text' %}"
+                  onclick="return confirm('Replace this text with newly written text?')" {% if campaign.is_busy %}disabled{% endif %}>Regenerate text</button>
+          <button class="btn" formaction="{% url 'studio:output_action' o.pk 'rerender' %}" {% if campaign.is_busy %}disabled{% endif %}>Re-render {{ o.is_video|yesno:"video,images" }}</button>
+        </div>
+      </form>
+
+      <form method="post" action="{% url 'studio:output_action' o.pk 'toggle-posted' %}" class="card" style="margin-top:16px">
+        {% csrf_token %}
+        {% if o.posted %}
+          <p style="margin-top:0">✓ Posted {{ o.posted_at|date:"M j, Y H:i" }}{% if o.post_url %} · <a href="{{ o.post_url }}" target="_blank" rel="noopener">view post</a>{% endif %}</p>
+          <button class="btn small">Mark as not posted</button>
+        {% else %}
+          <label class="small">Link to the live post (optional)
+            <input type="text" name="post_url" placeholder="https://…" style="width:100%;padding:6px;margin:4px 0 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)">
+          </label>
+          <button class="btn primary small">Mark as posted</button>
+        {% endif %}
       </form>
     </div>
   </div>
@@ -108,4 +128,8 @@
   {% if next_day %}<a class="btn" href="{% url 'studio:day_detail' campaign.pk next_day %}">Day {{ next_day }} →</a>{% endif %}
 </div>
 {% endblock %}
-{% block scripts %}<script src="{% static 'studio/copy.js' %}"></script>{% endblock %}
+{% block scripts %}
+<div hidden data-status-url="{% url 'studio:campaign_status' campaign.pk %}" data-busy="{{ campaign.is_busy|yesno:'1,0' }}"></div>
+<script src="{% static 'studio/copy.js' %}"></script>
+<script src="{% static 'studio/progress.js' %}"></script>
+{% endblock %}

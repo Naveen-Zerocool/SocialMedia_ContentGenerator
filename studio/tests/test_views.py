@@ -78,6 +78,45 @@ class CampaignDetailTests(ViewTestBase):
         video_url = out.files.get().file.url
         self.assertEqual(self.client.get(video_url).status_code, 200)
 
+    def test_status_json(self):
+        self.generate()
+        data = self.client.get(f"/campaigns/{self.campaign.pk}/status/").json()
+        self.assertEqual(data["status"], Campaign.DONE)
+        self.assertFalse(data["busy"])
+        self.assertEqual(data["progress"]["percent"], 100)
+        self.assertEqual(set(data["outputs"].values()), {"done"})
+
+    def test_output_actions(self):
+        from unittest import mock
+
+        self.generate()
+        out = self.campaign.day_posts.get(day_number=1).outputs.get(target__platform="instagram")
+        base = f"/outputs/{out.pk}/action"
+        resp = self.client.post(f"{base}/save/", {"caption": "My own caption", "hashtags": "#kerala travel, india"})
+        self.assertRedirects(resp, f"/campaigns/{self.campaign.pk}/day/1/#tab-{out.pk}", fetch_redirect_response=False)
+        out.refresh_from_db()
+        self.assertEqual(out.caption, "My own caption")
+        self.assertEqual(out.hashtags, ["kerala", "travel", "india"])
+        self.assertFalse(out.text_is_placeholder)
+
+        self.client.post(f"{base}/toggle-posted/", {"post_url": "https://instagram.com/p/abc"})
+        out.refresh_from_db()
+        self.assertTrue(out.posted)
+        self.assertEqual(out.post_url, "https://instagram.com/p/abc")
+        self.client.post(f"{base}/toggle-posted/")
+        out.refresh_from_db()
+        self.assertFalse(out.posted)
+
+        with mock.patch("studio.tasks.render_output.delay") as render, mock.patch("studio.tasks.generate_text.delay") as text:
+            with self.captureOnCommitCallbacks(execute=True):
+                self.client.post(f"{base}/rerender/")
+            render.assert_called_once_with(out.pk)
+            text.assert_not_called()
+            with self.captureOnCommitCallbacks(execute=True):
+                self.client.post(f"{base}/regenerate-text/")
+            text.assert_called_once_with(out.pk)
+        self.assertEqual(self.client.post(f"{base}/explode/").status_code, 404)
+
     def test_campaign_actions(self):
         from unittest import mock
 
