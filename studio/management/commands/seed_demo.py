@@ -53,8 +53,12 @@ class Command(BaseCommand):
         created = []
         for i in range(opts["images"]):
             w, h = sizes[i % len(sizes)]
-            asset = ImageAsset(description=f"Abstract colourful demo image {i + 1}", uploaded_batch="demo")
-            asset.image.save(f"demo_{i + 1:02d}.jpg", ContentFile(_demo_image(i, w, h)), save=True)
+            asset = ImageAsset(
+                image=ContentFile(_demo_image(i, w, h), name=f"demo_{i + 1:02d}.jpg"),
+                description=f"Abstract colourful demo image {i + 1}",
+                uploaded_batch="demo",
+            )
+            asset.save()
             created.append(asset)
         self.stdout.write(self.style.SUCCESS(f"Created {len(created)} demo images."))
 
