@@ -3,12 +3,12 @@ from django.contrib.auth.decorators import login_required
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import actions, tasks
 from .models import Campaign, PlatformOutput
 from .presenters import build_panel
+from .publishers.base import get_publisher
 from .services.ai import claude
 
 
@@ -134,14 +134,13 @@ def output_action(request, pk, action):
         tasks.queue_output(output, media=True, text=False)
         messages.info(request, f"Re-rendering {output.target}…")
     elif action == "toggle-posted":
+        publisher = get_publisher(output.target.platform)
         if output.posted:
-            PlatformOutput.objects.filter(pk=pk).update(posted=False, posted_at=None, post_url="")
-            messages.info(request, f"Marked {output.target} as not posted.")
+            result = publisher.unpublish(output)
         else:
-            PlatformOutput.objects.filter(pk=pk).update(
-                posted=True, posted_at=timezone.now(), post_url=request.POST.get("post_url", "").strip()
-            )
-            messages.success(request, f"Marked {output.target} as posted.")
+            result = publisher.publish(output, url=request.POST.get("post_url", ""))
+        level = messages.SUCCESS if result.ok else messages.ERROR
+        messages.add_message(request, level, f"{output.target}: {result.message}")
     else:
         raise Http404("Unknown action")
     url = reverse("studio:day_detail", args=[day.campaign_id, day.day_number])
