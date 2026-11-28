@@ -8,12 +8,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # System packages:
 #  - ffmpeg: video/audio rendering
 #  - fonts-noto-*: caption text in Latin, Indic, Arabic, CJK and more scripts
+#  - libfribidi0: lets Pillow shape complex scripts (Indic, Arabic) correctly
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ffmpeg \
         fonts-noto-core \
         fonts-noto-cjk \
         fonts-dejavu-core \
+        libfribidi0 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
