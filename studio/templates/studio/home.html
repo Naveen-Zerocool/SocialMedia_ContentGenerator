@@ -1,5 +1,45 @@
 {% extends "studio/base.html" %}
+{% block title %}Campaigns{% endblock %}
 {% block content %}
-<h1>Campaigns</h1>
-<p>Create a campaign in the <a href="{% url 'admin:index' %}">admin</a> to get started.</p>
+<div class="header-row">
+  <div>
+    <h1>Campaigns</h1>
+    <p class="muted">Each campaign creates ready-to-post content for every day and platform you chose.</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{% url 'admin:studio_imageasset_bulk_upload' %}">Upload images</a>
+    <a class="btn" href="{% url 'admin:studio_musictrack_bulk_upload' %}">Upload music</a>
+    <a class="btn primary" href="{% url 'admin:studio_campaign_add' %}">New campaign</a>
+  </div>
+</div>
+
+{% if not ai_configured %}
+<div class="notice">No Anthropic API key is set, so titles and descriptions will be simple placeholders. Add <code>ANTHROPIC_API_KEY</code> to your <code>.env</code> file and restart to use AI-written text.</div>
+{% endif %}
+
+{% if rows %}
+<div class="grid">
+  {% for row in rows %}{% with c=row.campaign p=row.progress %}
+  <a class="card campaign-card" href="{% url 'studio:campaign_detail' c.pk %}" style="text-decoration:none;color:inherit">
+    <div class="header-row" style="margin:0">
+      <h3>{{ c.name }}</h3>
+      <span class="chip {{ c.status }}">{{ c.get_status_display }}</span>
+    </div>
+    <div class="meta">{{ c.days }} days from {{ c.start_date|date:"M j, Y" }} · {{ c.get_language_display }}</div>
+    <div class="meta">{{ row.targets }}</div>
+    <div class="progress" title="{{ p.percent }}%"><span style="width:{{ p.percent }}%"></span></div>
+    <div class="meta">{{ p.outputs }} outputs · {{ p.posted }} posted{% if p.failed %} · <span class="error">{{ p.failed }} failed</span>{% endif %}</div>
+  </a>
+  {% endwith %}{% endfor %}
+</div>
+{% else %}
+<div class="card">
+  <h2 style="margin-top:0">Get started</h2>
+  <ol>
+    <li><a href="{% url 'admin:studio_imageasset_bulk_upload' %}">Upload your images</a> (individual files or a ZIP).</li>
+    <li>Optionally <a href="{% url 'admin:studio_musictrack_bulk_upload' %}">upload music</a>, or let the app compose copyright-free music.</li>
+    <li><a href="{% url 'admin:studio_campaign_add' %}">Create a campaign</a>: pick platforms, language and 10/20/30 days, then click <em>Save and generate content</em>.</li>
+  </ol>
+</div>
+{% endif %}
 {% endblock %}
