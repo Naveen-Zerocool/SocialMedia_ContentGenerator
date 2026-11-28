@@ -15,7 +15,7 @@ from collections.abc import Sequence
 
 from django.db import transaction
 
-MAX_RESHUFFLE_ATTEMPTS = 200
+MAX_RESHUFFLE_ATTEMPTS = 200  # tries to find an unused set of images for a day
 
 
 class PlanningError(ValueError):
@@ -35,45 +35,33 @@ def plan_image_sets(pool: Sequence[int], days: int, per_post: int, seed: int | N
         raise PlanningError("days and per_post must be at least 1")
     rng = random.Random(seed)
     size = min(per_post, len(pool))
+    all_combinations = _max_combinations(len(pool), size)
 
-    deck: list[int] = []
+    # Images not yet used in the current cycle through the pool.
+    remaining: list[int] = list(pool)
     used_sets: set[frozenset[int]] = set()
     plan: list[list[int]] = []
 
-    def refill(exclude: set[int]) -> None:
-        fresh = [i for i in pool if i not in exclude]
-        rng.shuffle(fresh)
-        deck.extend(fresh)
-        # Images excluded only because they're already in the current set go
-        # to the end of the deck so they're still used in this cycle.
-        tail = [i for i in pool if i in exclude]
-        rng.shuffle(tail)
-        deck.extend(tail)
-
     for _ in range(days):
-        chosen: list[int] | None = None
+        candidate: list[int] = []
+        fill: list[int] = []
         for _attempt in range(MAX_RESHUFFLE_ATTEMPTS):
-            candidate: list[int] = []
-            snapshot = list(deck)
-            while len(candidate) < size:
-                if not deck:
-                    refill(set(candidate))
-                nxt = deck.pop(0)
-                if nxt in candidate:
-                    deck.append(nxt)
-                    continue
-                candidate.append(nxt)
-            key = frozenset(candidate)
-            if key not in used_sets or len(used_sets) >= _max_combinations(len(pool), size):
-                chosen = candidate
+            # Take unused images first; only top up with already-used ones at
+            # the end of a cycle, so every image appears before any repeats.
+            fresh = rng.sample(remaining, min(size, len(remaining)))
+            others = [i for i in pool if i not in fresh]
+            fill = rng.sample(others, size - len(fresh))
+            candidate = fresh + fill
+            rng.shuffle(candidate)
+            if frozenset(candidate) not in used_sets or len(used_sets) >= all_combinations:
                 break
-            # Duplicate set: put the cards back, shuffle the deck and try again.
-            deck[:] = snapshot
-            rng.shuffle(deck)
-        if chosen is None:  # combinations exhausted; accept a repeat
-            chosen = candidate
-        used_sets.add(frozenset(chosen))
-        plan.append(chosen)
+        used_sets.add(frozenset(candidate))
+        plan.append(candidate)
+
+        remaining = [i for i in remaining if i not in candidate]
+        if not remaining:
+            # New cycle; images used as top-up today already count toward it.
+            remaining = [i for i in pool if i not in fill]
     return plan
 
 
