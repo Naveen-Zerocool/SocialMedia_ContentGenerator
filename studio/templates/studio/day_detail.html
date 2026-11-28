@@ -1,2 +1,111 @@
 {% extends "studio/base.html" %}
-{% block content %}<h1>{{ campaign.name }}: day {{ day.day_number }}</h1>{% endblock %}
+{% load static %}
+{% block title %}Day {{ day.day_number }} · {{ campaign.name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{% url 'studio:campaign_detail' campaign.pk %}">← {{ campaign.name }}</a></p>
+<div class="header-row">
+  <div>
+    <h1>Day {{ day.day_number }} <span class="muted" style="font-weight:400">· {{ day.date|date:"l, M j, Y" }}</span></h1>
+    {% if day.theme %}<div class="muted">Theme: {{ day.theme }}</div>{% endif %}
+  </div>
+  <div class="actions">
+    <a class="btn small" href="{% url 'admin:studio_daypost_change' day.pk %}">Edit images &amp; captions</a>
+  </div>
+</div>
+
+{% if panels %}
+<div class="tabs" role="tablist">
+  {% for panel in panels %}
+  <button class="tab" role="tab" id="tab-{{ panel.output.pk }}" aria-controls="panel-{{ panel.output.pk }}" aria-selected="{% if forloop.first %}true{% else %}false{% endif %}">
+    {{ panel.label }}
+    <span class="chip {% if panel.output.posted %}posted{% else %}{{ panel.output.status }}{% endif %}" data-output="{{ panel.output.pk }}">{% if panel.output.posted %}posted{% else %}{{ panel.output.status }}{% endif %}</span>
+  </button>
+  {% endfor %}
+</div>
+
+{% for panel in panels %}{% with o=panel.output %}
+<section class="panel" role="tabpanel" id="panel-{{ o.pk }}" aria-labelledby="tab-{{ o.pk }}" {% if not forloop.first %}hidden{% endif %}
+         data-body-field="{{ panel.body_field }}" data-body-limit="{{ panel.body_limit|default:'' }}" data-hashtag-join="{{ panel.hashtag_join }}">
+  <div class="panel-grid">
+    <div>
+      <div class="preview">
+        {% if o.media_status == "done" %}
+          {% if o.is_video %}
+            {% with f=panel.files.0 %}<video controls preload="metadata" playsinline {% if o.thumbnail %}poster="{{ o.thumbnail.url }}"{% endif %} src="{{ f.file.url }}"></video>{% endwith %}
+          {% elif panel.files|length == 1 %}
+            <img src="{{ panel.files.0.file.url }}" alt="">
+          {% else %}
+            <div class="gallery">
+              {% for f in panel.files %}<figure><img src="{{ f.file.url }}" alt=""><figcaption>{{ forloop.counter }}</figcaption></figure>{% endfor %}
+            </div>
+          {% endif %}
+        {% elif o.media_status == "failed" %}
+          <div class="notice">Rendering failed: {{ o.media_error|truncatechars:300 }}</div>
+        {% else %}
+          <div class="card muted">The {{ o.is_video|yesno:"video,images" }} will appear here when rendering finishes…</div>
+        {% endif %}
+      </div>
+      {% if o.media_status == "done" %}
+      <div class="actions" style="margin-top:10px">
+        {% for f in panel.files %}
+        <a class="btn small" href="{{ f.file.url }}" download="{{ f.filename }}">⬇ {% if o.is_video %}Download video{% else %}Image {{ forloop.counter }}{% endif %}</a>
+        {% endfor %}
+      </div>
+      <p class="small muted">{{ o.width }}×{{ o.height }}{% if o.duration %} · {{ o.duration|floatformat:1 }}s{% endif %} · {{ panel.files|length }} file{{ panel.files|length|pluralize }}</p>
+      <p class="small muted">Also on your disk in <code>media/{{ panel.folder }}</code></p>
+      {% endif %}
+    </div>
+
+    <div>
+      {% if o.text_is_placeholder %}
+      <div class="notice">This is placeholder text{% if o.text_error %} (AI error: {{ o.text_error|truncatechars:160 }}){% else %} (no API key set){% endif %}. Edit it before posting, or regenerate it.</div>
+      {% endif %}
+      {% if o.text_status != "done" %}<p class="muted">Writing text…</p>{% endif %}
+
+      <form method="post" class="text-form" data-output="{{ o.pk }}">
+        {% csrf_token %}
+        {% for f in panel.fields %}
+        <div class="field">
+          <div class="field-head">
+            <label for="f-{{ o.pk }}-{{ f.name }}">{{ f.label }}</label>
+            <span>
+              {% if f.limit %}<span class="counter" data-limit="{{ f.limit }}" data-for="f-{{ o.pk }}-{{ f.name }}"></span>{% endif %}
+              <button type="button" class="btn small copy" data-copy="f-{{ o.pk }}-{{ f.name }}">Copy</button>
+            </span>
+          </div>
+          {% if f.multiline %}
+          <textarea id="f-{{ o.pk }}-{{ f.name }}" name="{{ f.name }}" rows="7" {% if f.readonly %}readonly{% endif %}>{{ f.value }}</textarea>
+          {% else %}
+          <input type="text" id="f-{{ o.pk }}-{{ f.name }}" name="{{ f.name }}" value="{{ f.value }}" {% if f.readonly %}readonly{% endif %}>
+          {% endif %}
+          {% if f.help %}<div class="small muted">{{ f.help }}</div>{% endif %}
+        </div>
+        {% endfor %}
+
+        {% if panel.body_field %}
+        <div class="field">
+          <div class="field-head">
+            <label>Full post text (what you paste)</label>
+            <span>
+              {% if panel.body_limit %}<span class="counter full-counter" data-limit="{{ panel.body_limit }}"></span>{% endif %}
+              <button type="button" class="btn small primary copy-full">Copy full post</button>
+            </span>
+          </div>
+          <textarea class="full-post" rows="6" readonly></textarea>
+        </div>
+        {% endif %}
+      </form>
+    </div>
+  </div>
+</section>
+{% endwith %}{% endfor %}
+{% else %}
+<p class="muted">Nothing for this day yet.</p>
+{% endif %}
+
+<div class="daynav">
+  {% if prev_day %}<a class="btn" href="{% url 'studio:day_detail' campaign.pk prev_day %}">← Day {{ prev_day }}</a>{% else %}<span></span>{% endif %}
+  {% if next_day %}<a class="btn" href="{% url 'studio:day_detail' campaign.pk next_day %}">Day {{ next_day }} →</a>{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'studio/copy.js' %}"></script>{% endblock %}

@@ -6,6 +6,7 @@ from django.views.decorators.http import require_POST
 
 from . import actions
 from .models import Campaign, PlatformOutput
+from .presenters import build_panel
 from .services.ai import claude
 
 
@@ -72,4 +73,15 @@ def campaign_action(request, pk, action):
 def day_detail(request, pk, day):
     campaign = get_object_or_404(Campaign, pk=pk)
     day_post = get_object_or_404(campaign.day_posts, day_number=day)
-    return render(request, "studio/day_detail.html", {"campaign": campaign, "day": day_post})
+    outputs = day_post.outputs.select_related("target").prefetch_related("files").order_by(
+        "target__platform", "target__format"
+    )
+    numbers = list(campaign.day_posts.values_list("day_number", flat=True))
+    context = {
+        "campaign": campaign,
+        "day": day_post,
+        "panels": [build_panel(o) for o in outputs],
+        "prev_day": day - 1 if day - 1 in numbers else None,
+        "next_day": day + 1 if day + 1 in numbers else None,
+    }
+    return render(request, "studio/day_detail.html", context)

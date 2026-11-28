@@ -60,6 +60,24 @@ class CampaignDetailTests(ViewTestBase):
         self.assertEqual(self.client.get(f"/campaigns/{self.campaign.pk}/day/1/").status_code, 200)
         self.assertEqual(self.client.get(f"/campaigns/{self.campaign.pk}/day/9/").status_code, 404)
 
+    def test_day_page_shows_previews_text_and_downloads(self):
+        self.generate()
+        resp = self.client.get(f"/campaigns/{self.campaign.pk}/day/1/")
+        self.assertContains(resp, "Instagram carousel")
+        self.assertContains(resp, "X video")
+        self.assertContains(resp, "<video", count=1)
+        self.assertContains(resp, "Download video")
+        self.assertContains(resp, "Image 3")
+        self.assertContains(resp, "Copy full post")
+        self.assertContains(resp, "placeholder text")
+        self.assertContains(resp, 'data-hashtag-join=" "')  # X appends hashtags with a space
+        self.assertContains(resp, "Day 2 →")
+        self.assertNotContains(resp, "← Day")
+        out = self.campaign.day_posts.get(day_number=1).outputs.get(target__platform="x")
+        self.assertContains(resp, out.caption)
+        video_url = out.files.get().file.url
+        self.assertEqual(self.client.get(video_url).status_code, 200)
+
     def test_campaign_actions(self):
         from unittest import mock
 
