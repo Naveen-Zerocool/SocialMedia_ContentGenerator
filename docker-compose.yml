@@ -1,0 +1,56 @@
+name: contentgen
+
+x-app: &app
+  build: .
+  image: contentgen:latest
+  env_file: .env
+  environment:
+    POSTGRES_HOST: db
+    POSTGRES_PORT: "5432"
+    REDIS_URL: redis://redis:6379/0
+  volumes:
+    # Rendered videos/images and uploads live on your disk in ./media
+    - ./media:/app/media
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_started
+  restart: unless-stopped
+
+services:
+  web:
+    <<: *app
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      REDIS_URL: redis://redis:6379/0
+      RUN_MIGRATIONS: "1"
+    ports:
+      - "8000:8000"
+
+  worker:
+    <<: *app
+    command: ["celery", "-A", "contentgen", "worker", "--loglevel=info", "--concurrency=2"]
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-contentgen}
+      POSTGRES_USER: ${POSTGRES_USER:-contentgen}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-contentgen}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-contentgen} -d ${POSTGRES_DB:-contentgen}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+volumes:
+  pgdata:
