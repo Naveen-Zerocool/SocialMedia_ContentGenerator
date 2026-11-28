@@ -98,7 +98,9 @@ def build_command(
         filters.append(
             f"[{i}:v]scale={w * 2}:{h * 2}:flags=lanczos,"
             f"zoompan=z='{z}':x='{x}':y='{y}':d={clip_frames}:s={w}x{h}:fps={fps},"
-            f"setsar=1,format=yuv420p,trim=duration={clip_seconds:.3f},setpts=PTS-STARTPTS[v{i}]"
+            # Explicit fps: xfade needs a constant frame rate (older ffmpeg builds
+            # lose it after zoompan on a single still).
+            f"setsar=1,format=yuv420p,trim=duration={clip_seconds:.3f},setpts=PTS-STARTPTS,fps={fps}[v{i}]"
         )
 
     last = "v0"
