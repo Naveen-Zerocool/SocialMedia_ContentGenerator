@@ -1,7 +1,194 @@
 # Social Media Content Generator
 
-A Django app (run with Docker) that turns your images and music into ready-to-post
-videos and image posts for YouTube, Instagram, X, Threads, Facebook and Reddit,
-with AI-written titles, descriptions, tags and captions powered by Claude.
+A Django app, run with Docker, that turns your photos (and optionally your music) into
+ready-to-post content for **YouTube, Instagram, X, Threads, Facebook and Reddit**, for
+10, 20 or 30 days at a time.
 
-Full documentation is coming as the project is built.
+For every day and every platform you pick, it creates:
+
+- **Media in the right size for that platform:** a slideshow video (4–5 photos with slow
+  zoom/pan and crossfades) or an image / carousel post.
+- **Music:** a random song from your library, or a calm **copyright-free track composed by
+  the app** (synthesised from scratch, no samples).
+- **Text written by Claude** in the language you choose: title, description, keyword tags,
+  hashtags, captions, subreddit suggestions, written for each platform's limits and
+  best practices.
+- **Optional captions drawn on the images** (AI-written or typed by you), in any script
+  (Latin, Devanagari, Tamil, Arabic, CJK, …).
+
+You review each day in the web app, edit anything, **download the file**, **copy the text**
+with one click, paste it on the platform, and mark it as posted.
+
+> Phase 1 posts manually (download + copy). Automatic posting through each platform's
+> API is planned for phase 2; the code has a publisher interface ready for it.
+
+---
+
+## 1. Requirements
+
+- **Docker Desktop** (Windows/macOS) or Docker Engine + Compose (Linux)
+- About 3 GB of free disk space for the image (ffmpeg and fonts)
+- Optional: an **Anthropic API key** for AI-written text and captions
+  ([console.anthropic.com](https://console.anthropic.com/)). Without a key the app still
+  creates all media and fills in simple placeholder text.
+
+Everything else (Python, Django, ffmpeg, fonts, PostgreSQL, Redis) is installed inside the
+containers by `docker compose build`.
+
+## 2. Setup
+
+```powershell
+# 1. Create your settings file
+copy .env.example .env      # macOS/Linux: cp .env.example .env
+```
+
+Open `.env` and set at least:
+
+| Setting | What to put |
+|---|---|
+| `DJANGO_SECRET_KEY` | Any long random string |
+| `ANTHROPIC_API_KEY` | Your Claude API key (optional) |
+| `CLAUDE_MODEL` | Default `claude-opus-5-5` |
+| `CLAUDE_EFFORT` | `low`, `medium` (default) or `high`. Higher is better text but slower and costs more |
+
+```powershell
+# 2. Build and start (first build takes a few minutes)
+docker compose up -d --build
+
+# 3. Create your admin login
+docker compose exec web python manage.py createsuperuser
+```
+
+Open **http://localhost:8000** and sign in.
+
+Want to try it before uploading your own photos? Create 12 sample images and a demo campaign:
+
+```powershell
+docker compose exec web python manage.py seed_demo --campaign
+```
+
+## 3. How to use it
+
+1. **Upload images:** *Upload images* button (or Admin → Image assets → *Bulk upload*).
+   Select many files at once or upload one or more **.zip** files. Folders inside the ZIP are
+   fine; unsupported files are skipped and listed. Add an optional description to an image
+   in the admin to help the AI write accurate text.
+2. **Upload music (optional):** *Upload music* (mp3, wav, m4a, aac, ogg, flac, or a ZIP).
+   Only use music you have the rights to.
+3. **Create a campaign:** *New campaign*:
+   - *Topic*, *audience*, *tone* and *language*. These steer all the generated text.
+   - *Days*: 10, 20 or 30, and the *start date*.
+   - *Platforms & formats*: tick any combination (for example YouTube Short + Instagram
+     carousel + X video).
+   - *Images per post* (3–5), *seconds per image*, *music* (none / my library / generate),
+     *text on images* (none / AI / type my own).
+   - *Images*: leave empty to use all active images, or pick specific ones.
+   - Optional: *let Claude search the web for trending keywords*. This is slower and costs more.
+4. Click **Save and generate content**. The campaign page shows live progress.
+5. Open a **day**. Each platform has its own tab:
+   - Watch the video / view the images, then **Download**.
+   - Edit the text if you like (**Save changes**), then **Copy** single fields or
+     **Copy full post** (body + hashtags formatted the way that platform expects).
+     Character counters turn red when you're over a limit.
+   - **Regenerate text** or **Re-render** one output at any time.
+   - After posting, click **Mark as posted** (optionally paste the post link).
+
+### Images and music: how days are planned
+
+- Every image is used once before any image repeats. After that the images are reshuffled,
+  and no two days get the same set of images (as long as enough combinations exist).
+- In library mode, songs are picked at random, never the same song two days in a row.
+- In generated mode, every day gets its own unique track (ambient or lo-fi style, random
+  key and tempo).
+
+### Typing your own captions
+
+Choose *"I'll type captions myself"* and click *Save and generate content*. The days are
+planned but not rendered. Edit each day under **Admin → Day posts** (one caption per image),
+then click **Re-render** on the campaign page.
+
+## 4. Platform formats
+
+| Platform | Formats | Size | Video length | Text limits used |
+|---|---|---|---|---|
+| YouTube | Video 16:9, Short 9:16 | 1920×1080 / 1080×1920 | Shorts ≤ 3 min | Title 100, description 5000, tags 500 chars total, 3–5 hashtags |
+| Instagram | Reel 9:16, photo / carousel 4:5 | 1080×1920 / 1080×1350 | ≤ 3 min | Caption 2200, 3–5 hashtags |
+| Facebook | Video 16:9, Reel 9:16, photo / multi-photo 4:5 | 1920×1080 / 1080×1920 / 1080×1350 | Reels ≤ 90 s | Short post, 1–3 hashtags |
+| X | Video 16:9 or 9:16, image 16:9, multi-image 4:5 (≤4) | 1920×1080 / 1080×1920 / 1600×900 / 1080×1350 | ≤ 140 s | 280 chars incl. hashtags, 1–2 hashtags |
+| Threads | Video 9:16, image / carousel 4:5 | 1080×1920 / 1080×1350 | ≤ 5 min | 500 chars, 1 topic tag |
+| Reddit | Video 16:9 or 9:16, image / gallery 4:3 | 1920×1080 / 1080×1920 / 1600×1200 | ≤ 15 min | Title 300, no hashtags, subreddit suggestions |
+
+All videos are MP4 (H.264 High, yuv420p, 30 fps, AAC 48 kHz stereo, fast-start), with audio
+normalised to about −14 LUFS. Captions are kept clear of the top and bottom areas where the
+platforms draw their own buttons. Platform limits change from time to time; they are
+all defined in one file, `studio/services/platforms.py`.
+
+## 5. Where files are stored
+
+Everything is in the `media` folder next to this README (mounted into the containers):
+
+```
+media/
+  uploads/images/…        your photos
+  uploads/music/…         your songs and generated tracks
+  outputs/campaign_<id>/day_<NN>/<platform>_<format>/…   rendered videos, images, thumbnails
+```
+
+## 6. AI usage and cost
+
+Each output makes one Claude request (two if the first answer broke a length limit). AI
+captions add one request per day. A 30-day campaign for 3 platforms is therefore about
+90–120 requests. Small preview images (512 px) are sent with each request so the text
+matches the photos. Turning on web search adds a few searches per request. Track your usage
+in the Anthropic Console.
+
+If a request fails (no key, network, rate limit), the output gets placeholder text, which is
+clearly marked. Use **Regenerate text** or **Retry failed** later.
+
+## 7. Useful commands
+
+```powershell
+docker compose logs -f worker                       # watch rendering progress / errors
+docker compose exec web python manage.py test studio  # run the test suite
+docker compose restart worker                       # after changing .env
+docker compose down                                 # stop (data is kept)
+```
+
+## 8. Troubleshooting
+
+- **Port 8000 already in use:** change `"8000:8000"` in `docker-compose.yml` to e.g.
+  `"8080:8000"` and open http://localhost:8080.
+- **Build fails with SSL / certificate errors:** your network (antivirus HTTPS scanning or a
+  company proxy) intercepts HTTPS. Allow Docker through, or add your proxy's CA certificate to the image.
+- **"Rendering failed" on an output:** open it in the admin (Platform outputs) to see the
+  ffmpeg error, then use **Retry failed**.
+- **Text in Hindi/Tamil/Arabic looks broken on images:** this only happens outside Docker.
+  The image installs the Noto fonts and text-shaping library these scripts need.
+
+## 9. Project layout
+
+```
+contentgen/            Django settings, URLs, Celery app
+studio/
+  models.py            ImageAsset, MusicTrack, Campaign, CampaignTarget, DayPost, PlatformOutput, OutputFile
+  admin.py             admin, bulk upload, campaign actions
+  views.py, presenters.py, templates/, static/   review UI
+  tasks.py             Celery pipeline (plan, captions, music, render, text)
+  actions.py           generate / render / retry operations
+  services/
+    platforms.py       sizes, durations and text limits per platform
+    planner.py         image and music assignment per day
+    image_ops.py       fit-to-canvas and caption drawing
+    video.py           ffmpeg slideshow rendering
+    music_synth.py     copyright-free music generator
+    zip_import.py      safe ZIP / file import
+    ai/                Claude client, metadata, captions, placeholder text
+  publishers/base.py   publisher interface (manual now, platform APIs in phase 2)
+  tests/               test suite
+```
+
+## 10. Roadmap (phase 2)
+
+- Post automatically through the YouTube Data API, the Meta Graph API (Instagram, Facebook,
+  Threads), the X API and the Reddit API, with OAuth connections stored per account.
+- Scheduling posts at the best time per platform.
