@@ -1,4 +1,6 @@
 import datetime
+import os
+from unittest import mock
 
 from django.test import TestCase, override_settings
 
@@ -47,3 +49,67 @@ class PipelineTests(TempMediaMixin, TestCase):
         carousel = outputs.get(day_post__day_number=1, target__platform="instagram")
         self.assertEqual(carousel.files.count(), 3)
         self.assertEqual(MusicTrack.objects.filter(source=MusicTrack.GENERATED).count(), 2)
+
+
+@override_settings(ANTHROPIC_API_KEY="")
+class StatusAndCleanupTests(TempMediaMixin, TestCase):
+    def setUp(self):
+        for i in range(3):
+            ImageAsset.objects.create(image=image_upload(f"{i}.jpg"))
+        self.campaign = Campaign.objects.create(
+            name="C", topic="t", start_date=datetime.date(2026, 12, 1), days=10, images_per_post=3,
+            music_mode=Campaign.MUSIC_NONE,
+        )
+        self.campaign.days = 1
+        self.campaign.save()
+        CampaignTarget.objects.create(campaign=self.campaign, platform="instagram", format="image_post")
+        with self.captureOnCommitCallbacks(execute=True):
+            tasks.generate_campaign(self.campaign.pk)
+        self.output = PlatformOutput.objects.get()
+
+    def test_progress(self):
+        p = self.campaign.progress()
+        self.assertEqual((p["outputs"], p["done"], p["failed"], p["percent"]), (1, 2, 0, 100))
+
+    def test_rerender_replaces_files(self):
+        old = self.output.files.get()
+        old_path = old.file.path
+        with self.captureOnCommitCallbacks(execute=True):
+            tasks.queue_output(self.output, media=True, text=False)
+        self.output.refresh_from_db()
+        self.assertEqual(self.output.media_status, PlatformOutput.DONE)
+        self.assertEqual(self.output.files.count(), 1)
+        new_path = self.output.files.get().file.path
+        self.assertTrue(os.path.exists(new_path))
+        self.assertFalse(OutputFile.objects.filter(pk=old.pk).exists())
+        if new_path != old_path:
+            self.assertFalse(os.path.exists(old_path))
+
+    def test_failed_render_recorded_then_retry_failed(self):
+        with mock.patch.object(tasks, "_render", side_effect=RuntimeError("disk full")):
+            tasks.render_output(self.output.pk)
+        self.output.refresh_from_db()
+        self.assertEqual(self.output.media_status, PlatformOutput.FAILED)
+        self.assertIn("disk full", self.output.media_error)
+        self.campaign.refresh_from_db()
+        self.assertIn("failed", self.campaign.status_message)
+        with self.captureOnCommitCallbacks(execute=True):
+            tasks.render_campaign(self.campaign.pk, only_failed=True)
+        self.output.refresh_from_db()
+        self.assertEqual(self.output.media_status, PlatformOutput.DONE)
+
+    def test_deleting_campaign_removes_files(self):
+        paths = [f.file.path for f in OutputFile.objects.all()] + [self.output.thumbnail.path]
+        self.assertTrue(all(os.path.exists(p) for p in paths))
+        self.campaign.delete()
+        self.assertFalse(any(os.path.exists(p) for p in paths))
+
+    def test_manual_caption_mode_stops_before_rendering(self):
+        self.campaign.caption_mode = Campaign.CAPTION_MANUAL
+        self.campaign.save()
+        with self.captureOnCommitCallbacks(execute=True):
+            tasks.generate_campaign(self.campaign.pk)
+        self.campaign.refresh_from_db()
+        self.assertEqual(self.campaign.status, Campaign.DRAFT)
+        self.assertIn("captions", self.campaign.status_message)
+        self.assertEqual(PlatformOutput.objects.get().media_status, PlatformOutput.PENDING)

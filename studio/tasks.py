@@ -18,6 +18,7 @@ import tempfile
 from celery import chain, group, shared_task
 from django.core.files import File
 from django.db import transaction
+from django.db.models import Q
 
 from .models import Campaign, DayPost, MusicTrack, OutputFile, PlatformOutput
 from .services import image_ops, music_synth, planner, platforms, video
@@ -87,7 +88,11 @@ def render_campaign(campaign_id: int, note: str = "", only_failed: bool = False)
     campaign = Campaign.objects.get(pk=campaign_id)
     outputs = PlatformOutput.objects.filter(day_post__campaign=campaign).select_related("target", "day_post")
     if only_failed:
-        outputs = outputs.filter(media_status=PlatformOutput.FAILED) | outputs.filter(text_status=PlatformOutput.FAILED)
+        outputs = outputs.filter(
+            Q(media_status=PlatformOutput.FAILED)
+            | Q(text_status=PlatformOutput.FAILED)
+            | Q(text_is_placeholder=True, text_error__gt="")
+        )
     outputs = list(outputs.order_by("day_post__day_number"))
     if not outputs:
         _set_campaign(campaign_id, Campaign.FAILED, "Nothing to render. Check the campaign's platforms.")
@@ -161,6 +166,21 @@ def update_campaign_status(campaign_id: int) -> None:
     if placeholders:
         parts.append(f"{placeholders} output(s) use placeholder text (no API key or AI error).")
     _set_campaign(campaign_id, Campaign.DONE, " ".join(parts))
+
+
+def queue_output(output: PlatformOutput, media: bool = True, text: bool = True) -> None:
+    """Re-render one output's media and/or rewrite its text in the background."""
+    fields = {}
+    if media:
+        fields.update(media_status=PlatformOutput.PENDING, media_error="")
+    if text:
+        fields.update(text_status=PlatformOutput.PENDING, text_error="")
+    PlatformOutput.objects.filter(pk=output.pk).update(**fields)
+    _set_campaign(output.day_post.campaign_id, Campaign.RENDERING, "Updating day %d…" % output.day_post.day_number)
+    if media:
+        transaction.on_commit(lambda: render_output.delay(output.pk))
+    if text:
+        transaction.on_commit(lambda: generate_text.delay(output.pk))
 
 
 # --- Media ------------------------------------------------------------------

@@ -173,6 +173,31 @@ class Campaign(models.Model):
     def __str__(self):
         return self.name
 
+    def progress(self) -> dict:
+        """Counts of finished/failed steps for progress bars (media + text per output)."""
+        outputs = PlatformOutput.objects.filter(day_post__campaign=self)
+        total = outputs.count()
+        steps = total * 2
+        done = (
+            outputs.filter(media_status=PlatformOutput.DONE).count()
+            + outputs.filter(text_status=PlatformOutput.DONE).count()
+        )
+        failed = (
+            outputs.filter(media_status=PlatformOutput.FAILED).count()
+            + outputs.filter(text_status=PlatformOutput.FAILED).count()
+        )
+        return {
+            "outputs": total,
+            "done": done,
+            "failed": failed,
+            "percent": int(round(100 * (done + failed) / steps)) if steps else 0,
+            "posted": outputs.filter(posted=True).count(),
+        }
+
+    @property
+    def is_busy(self) -> bool:
+        return self.status in {self.QUEUED, self.PLANNING, self.RENDERING}
+
     def image_pool(self):
         chosen = self.images.filter(is_active=True)
         if chosen.exists():
