@@ -55,6 +55,15 @@ def plan_image_sets(pool: Sequence[int], days: int, per_post: int, seed: int | N
             rng.shuffle(candidate)
             if frozenset(candidate) not in used_sets or len(used_sets) >= all_combinations:
                 break
+        else:
+            # The leftover images of this cycle only form sets already used.
+            # A repeated post is worse than a slightly uneven order, so pick
+            # any unused set from the whole pool instead.
+            for _attempt in range(MAX_RESHUFFLE_ATTEMPTS):
+                candidate = rng.sample(pool, size)
+                if frozenset(candidate) not in used_sets:
+                    fill = [i for i in candidate if i not in remaining]
+                    break
         used_sets.add(frozenset(candidate))
         plan.append(candidate)
 
