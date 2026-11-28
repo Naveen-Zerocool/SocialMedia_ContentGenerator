@@ -3,6 +3,7 @@ from django.shortcuts import redirect, render
 from django.urls import path, reverse
 from django.utils.html import format_html
 
+from . import actions as studio_actions
 from .forms import BulkUploadForm, CampaignAdminForm
 from .models import (
     Campaign,
@@ -141,9 +142,42 @@ class CampaignAdmin(admin.ModelAdmin):
         ("Status", {"fields": ("status", "status_message", "created_at", "updated_at")}),
     )
 
+    actions = ["generate_content", "render_existing_plan", "retry_failed_outputs"]
+
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
         form.save_targets(form.instance)
+
+    def _run(self, request, queryset, func):
+        for campaign in queryset:
+            try:
+                self.message_user(request, func(campaign), messages.SUCCESS)
+            except studio_actions.ActionRefused as exc:
+                self.message_user(request, str(exc), messages.WARNING)
+
+    @admin.action(description="Generate content (plan days, then render everything)")
+    def generate_content(self, request, queryset):
+        self._run(request, queryset, studio_actions.start_generation)
+
+    @admin.action(description="Render campaign (keep plan and captions)")
+    def render_existing_plan(self, request, queryset):
+        self._run(request, queryset, studio_actions.start_render)
+
+    @admin.action(description="Retry failed outputs")
+    def retry_failed_outputs(self, request, queryset):
+        self._run(request, queryset, studio_actions.retry_failed)
+
+    def response_add(self, request, obj, post_url_continue=None):
+        if "_save_and_generate" in request.POST:
+            self._run(request, [obj], studio_actions.start_generation)
+            return redirect("studio:campaign_detail", pk=obj.pk)
+        return super().response_add(request, obj, post_url_continue)
+
+    def response_change(self, request, obj):
+        if "_save_and_generate" in request.POST:
+            self._run(request, [obj], studio_actions.start_generation)
+            return redirect("studio:campaign_detail", pk=obj.pk)
+        return super().response_change(request, obj)
 
     @admin.display(description="Platforms")
     def target_list(self, obj):

@@ -39,6 +39,37 @@ class CampaignAdminTests(TempMediaMixin, TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertFalse(Campaign.objects.exists())
 
+    def test_save_and_generate_queues_task(self):
+        from unittest import mock
+
+        with mock.patch("studio.tasks.generate_campaign.delay") as delay, self.captureOnCommitCallbacks(execute=True):
+            data = {
+                "name": "Kerala", "topic": "Backwaters", "tone": "calm", "language": "en", "days": "10",
+                "start_date": "2026-12-01", "images_per_post": "5", "seconds_per_image": "4",
+                "music_mode": "none", "caption_mode": "none", "target_choices": ["x:long_video"],
+                "_save_and_generate": "1",
+            }
+            resp = self.client.post("/admin/studio/campaign/add/", data)
+        c = Campaign.objects.get()
+        self.assertRedirects(resp, f"/campaigns/{c.pk}/", fetch_redirect_response=False)
+        delay.assert_called_once_with(c.pk)
+        self.assertEqual(c.status, Campaign.QUEUED)
+
+    def test_actions_refuse_when_busy_or_unplanned(self):
+        from unittest import mock
+
+        self._post(["x:long_video"])
+        c = Campaign.objects.get()
+        with mock.patch("studio.tasks.render_campaign.delay") as delay:
+            resp = self.client.post("/admin/studio/campaign/", {"action": "render_existing_plan", "_selected_action": [c.pk]}, follow=True)
+        self.assertContains(resp, "has not been planned yet")
+        delay.assert_not_called()
+        Campaign.objects.filter(pk=c.pk).update(status=Campaign.RENDERING)
+        with mock.patch("studio.tasks.generate_campaign.delay") as delay:
+            resp = self.client.post("/admin/studio/campaign/", {"action": "generate_content", "_selected_action": [c.pk]}, follow=True)
+        self.assertContains(resp, "already being processed")
+        delay.assert_not_called()
+
     def test_admin_pages_load(self):
         for url in ["/admin/", "/admin/studio/imageasset/", "/admin/studio/musictrack/",
                     "/admin/studio/campaign/", "/admin/studio/campaign/add/",
