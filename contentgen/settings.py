@@ -101,7 +101,13 @@ STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
-    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+    # Hashed file names in production so browsers never use stale CSS/JS after an update.
+    # (Plain storage in DEBUG/tests, where collectstatic hasn't been run.)
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"
+        if (DEBUG or len(sys.argv) > 1 and sys.argv[1] == "test")
+        else "whitenoise.storage.CompressedManifestStaticFilesStorage"
+    },
 }
 
 MEDIA_URL = "/media/"
