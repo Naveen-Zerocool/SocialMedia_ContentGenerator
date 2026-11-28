@@ -1,8 +1,9 @@
-from django.contrib import admin
-from django.urls import reverse
+from django.contrib import admin, messages
+from django.shortcuts import redirect, render
+from django.urls import path, reverse
 from django.utils.html import format_html
 
-from .forms import CampaignAdminForm
+from .forms import BulkUploadForm, CampaignAdminForm
 from .models import (
     Campaign,
     CampaignTarget,
@@ -13,10 +14,63 @@ from .models import (
     OutputFile,
     PlatformOutput,
 )
+from .services import zip_import
+
+
+class BulkUploadMixin:
+    """Adds a 'Bulk upload' page (multiple files or ZIP) to a model admin."""
+
+    upload_kind = zip_import.IMAGE
+
+    def get_urls(self):
+        info = self.model._meta.app_label, self.model._meta.model_name
+        custom = [
+            path(
+                "bulk-upload/",
+                self.admin_site.admin_view(self.bulk_upload_view),
+                name="%s_%s_bulk_upload" % info,
+            )
+        ]
+        return custom + super().get_urls()
+
+    def bulk_upload_view(self, request):
+        if not self.has_add_permission(request):
+            return redirect("admin:index")
+        info = self.model._meta.app_label, self.model._meta.model_name
+        skipped = []
+        if request.method == "POST":
+            form = BulkUploadForm(request.POST, request.FILES)
+            if form.is_valid():
+                result = zip_import.import_files(
+                    form.cleaned_data["files"], self.upload_kind, form.cleaned_data.get("batch", "")
+                )
+                skipped = result.skipped
+                if result.created:
+                    self.message_user(request, f"Imported {len(result.created)} file(s).", messages.SUCCESS)
+                if skipped:
+                    self.message_user(
+                        request, f"Skipped {len(skipped)} file(s); see the list below.", messages.WARNING
+                    )
+                else:
+                    return redirect("admin:%s_%s_changelist" % info)
+                form = BulkUploadForm()
+        else:
+            form = BulkUploadForm()
+        exts = zip_import.IMAGE_EXTENSIONS if self.upload_kind == zip_import.IMAGE else zip_import.AUDIO_EXTENSIONS
+        context = {
+            **self.admin_site.each_context(request),
+            "opts": self.model._meta,
+            "title": f"Bulk upload {self.model._meta.verbose_name_plural}",
+            "form": form,
+            "skipped": skipped,
+            "accepted": ", ".join(sorted(exts)) + ", .zip",
+        }
+        return render(request, "admin/studio/bulk_upload.html", context)
 
 
 @admin.register(ImageAsset)
-class ImageAssetAdmin(admin.ModelAdmin):
+class ImageAssetAdmin(BulkUploadMixin, admin.ModelAdmin):
+    upload_kind = zip_import.IMAGE
     list_display = ("preview", "original_name", "orientation", "width", "height", "is_active", "uploaded_batch", "uploaded_at")
     list_display_links = ("preview", "original_name")
     list_editable = ("is_active",)
@@ -48,7 +102,8 @@ class ImageAssetAdmin(admin.ModelAdmin):
 
 
 @admin.register(MusicTrack)
-class MusicTrackAdmin(admin.ModelAdmin):
+class MusicTrackAdmin(BulkUploadMixin, admin.ModelAdmin):
+    upload_kind = zip_import.AUDIO
     list_display = ("title", "source", "mood", "duration_display", "player", "is_active", "uploaded_at")
     list_editable = ("is_active",)
     list_filter = ("source", "is_active")
