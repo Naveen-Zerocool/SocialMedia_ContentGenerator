@@ -1,7 +1,11 @@
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import get_object_or_404, render
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
 
-from .models import Campaign
+from . import actions
+from .models import Campaign, PlatformOutput
 from .services.ai import claude
 
 
@@ -21,5 +25,51 @@ def home(request):
 
 @login_required
 def campaign_detail(request, pk):
+    campaign = get_object_or_404(Campaign.objects.prefetch_related("targets"), pk=pk)
+    outputs = (
+        PlatformOutput.objects.filter(day_post__campaign=campaign)
+        .select_related("target", "day_post")
+        .order_by("day_post__day_number", "target__platform", "target__format")
+    )
+    days: dict[int, dict] = {}
+    for o in outputs:
+        row = days.setdefault(o.day_post.day_number, {"day": o.day_post, "outputs": [], "thumb": ""})
+        row["outputs"].append(o)
+        if not row["thumb"] and o.thumbnail:
+            row["thumb"] = o.thumbnail.url
+    context = {
+        "campaign": campaign,
+        "progress": campaign.progress(),
+        "targets": ", ".join(t.spec.label for t in campaign.targets.all()),
+        "days": list(days.values()),
+        "has_plan": bool(days),
+    }
+    return render(request, "studio/campaign_detail.html", context)
+
+
+CAMPAIGN_ACTIONS = {
+    "generate": actions.start_generation,
+    "render": actions.start_render,
+    "retry": actions.retry_failed,
+}
+
+
+@login_required
+@require_POST
+def campaign_action(request, pk, action):
     campaign = get_object_or_404(Campaign, pk=pk)
-    return render(request, "studio/campaign_detail.html", {"campaign": campaign})
+    func = CAMPAIGN_ACTIONS.get(action)
+    if func is None:
+        raise Http404("Unknown action")
+    try:
+        messages.success(request, func(campaign))
+    except actions.ActionRefused as exc:
+        messages.warning(request, str(exc))
+    return redirect("studio:campaign_detail", pk=pk)
+
+
+@login_required
+def day_detail(request, pk, day):
+    campaign = get_object_or_404(Campaign, pk=pk)
+    day_post = get_object_or_404(campaign.day_posts, day_number=day)
+    return render(request, "studio/day_detail.html", {"campaign": campaign, "day": day_post})

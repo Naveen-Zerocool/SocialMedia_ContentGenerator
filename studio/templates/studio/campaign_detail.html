@@ -1,6 +1,58 @@
 {% extends "studio/base.html" %}
 {% block title %}{{ campaign.name }}{% endblock %}
 {% block content %}
-<h1>{{ campaign.name }}</h1>
-<p>{{ campaign.get_status_display }}</p>
+<div class="header-row">
+  <div>
+    <p class="small"><a href="{% url 'studio:home' %}">← All campaigns</a></p>
+    <h1>{{ campaign.name }}</h1>
+    <div class="muted small">{{ campaign.days }} days from {{ campaign.start_date|date:"M j, Y" }} · {{ campaign.get_language_display }} · {{ targets }}</div>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{% url 'admin:studio_campaign_change' campaign.pk %}">Edit settings</a>
+    <form method="post" action="{% url 'studio:campaign_action' campaign.pk 'generate' %}" class="inline"
+          onsubmit="return {% if has_plan %}confirm('This replaces every day with a new plan and re-creates all files. Continue?'){% else %}true{% endif %}">
+      {% csrf_token %}<button class="btn primary" {% if campaign.is_busy %}disabled{% endif %}>{% if has_plan %}Regenerate all{% else %}Generate content{% endif %}</button>
+    </form>
+    {% if has_plan %}
+    <form method="post" action="{% url 'studio:campaign_action' campaign.pk 'render' %}" class="inline">
+      {% csrf_token %}<button class="btn" {% if campaign.is_busy %}disabled{% endif %} title="Re-render with the current plan and captions">Re-render</button>
+    </form>
+    {% endif %}
+    {% if progress.failed %}
+    <form method="post" action="{% url 'studio:campaign_action' campaign.pk 'retry' %}" class="inline">
+      {% csrf_token %}<button class="btn" {% if campaign.is_busy %}disabled{% endif %}>Retry failed</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card" id="status-card" data-busy="{{ campaign.is_busy|yesno:'1,0' }}">
+  <div class="header-row" style="margin:0">
+    <span class="chip {{ campaign.status }}" id="status-chip">{{ campaign.get_status_display }}</span>
+    <span class="small muted" id="progress-text">{{ progress.percent }}% · {{ progress.posted }} of {{ progress.outputs }} posted</span>
+  </div>
+  <div class="progress"><span id="progress-bar" style="width:{{ progress.percent }}%"></span></div>
+  <div class="small" id="status-message">{{ campaign.status_message }}</div>
+</div>
+
+{% if days %}
+<h2>Days</h2>
+<div class="days">
+  {% for row in days %}
+  <a class="day" href="{% url 'studio:day_detail' campaign.pk row.day.day_number %}">
+    <div class="thumb" {% if row.thumb %}style="background-image:url('{{ row.thumb }}')"{% endif %}></div>
+    <div class="body">
+      <strong>Day {{ row.day.day_number }}</strong> <span class="muted small">{{ row.day.date|date:"D, M j" }}</span>
+      <div class="chips">
+        {% for o in row.outputs %}
+        <span class="chip {% if o.posted %}posted{% else %}{{ o.status }}{% endif %}" data-output="{{ o.pk }}" title="{{ o.target }}">{{ o.target.get_platform_display }}{% if o.posted %} ✓{% endif %}</span>
+        {% endfor %}
+      </div>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<p class="muted" style="margin-top:20px">No days yet. Click <em>Generate content</em> to plan and create them.</p>
+{% endif %}
 {% endblock %}

@@ -7,4 +7,6 @@ app_name = "studio"
 urlpatterns = [
     path("", views.home, name="home"),
     path("campaigns/<int:pk>/", views.campaign_detail, name="campaign_detail"),
+    path("campaigns/<int:pk>/action/<slug:action>/", views.campaign_action, name="campaign_action"),
+    path("campaigns/<int:pk>/day/<int:day>/", views.day_detail, name="day_detail"),
 ]
