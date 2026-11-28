@@ -251,3 +251,41 @@ def generate(duration: float, seed: int = 0, style: str | None = None) -> tuple[
 def write_wav(path: str, audio: np.ndarray) -> None:
     pcm = np.clip(audio, -1.0, 1.0)
     wavfile.write(path, SAMPLE_RATE, (pcm * 32767).astype(np.int16))
+
+
+def encode_aac(wav_path: str, out_path: str, bitrate: str = "192k") -> None:
+    """Encode a WAV file to AAC (.m4a) with ffmpeg."""
+    import subprocess
+
+    subprocess.run(
+        ["ffmpeg", "-y", "-v", "error", "-i", wav_path, "-c:a", "aac", "-b:a", bitrate, "-movflags", "+faststart", out_path],
+        check=True,
+        timeout=300,
+    )
+
+
+def create_track(duration: float, seed: int, style: str | None = None):
+    """Generate a track, encode it to AAC and save it as a MusicTrack."""
+    import os
+    import tempfile
+
+    from django.core.files import File
+
+    from studio.models import MusicTrack
+
+    audio, info = generate(duration, seed=seed, style=style)
+    with tempfile.TemporaryDirectory() as tmp:
+        wav = os.path.join(tmp, "track.wav")
+        m4a = os.path.join(tmp, f"generated_{seed}.m4a")
+        write_wav(wav, audio)
+        encode_aac(wav, m4a)
+        track = MusicTrack(
+            title=f"Generated {info.description} (seed {seed})",
+            source=MusicTrack.GENERATED,
+            mood=info.style,
+            duration=info.duration,
+        )
+        with open(m4a, "rb") as fh:
+            track.file.save(f"generated_{seed}.m4a", File(fh), save=False)
+        track.save()
+    return track
