@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import os
 
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from PIL import Image, ImageOps
 
-from .services import probe
+from .languages import LANGUAGE_CHOICES
+from .services import platforms, probe
+from .services.platforms import FORMAT_CHOICES, PLATFORM_CHOICES
 
 
 def _image_upload_to(instance, filename):
@@ -90,3 +94,112 @@ class MusicTrack(models.Model):
             if seconds is not None:
                 MusicTrack.objects.filter(pk=self.pk).update(duration=seconds)
                 self.duration = seconds
+
+
+class Campaign(models.Model):
+    """A batch of N days of content for one or more platforms."""
+
+    DAY_CHOICES = [(10, "10 days"), (20, "20 days"), (30, "30 days")]
+    IMAGES_PER_POST_CHOICES = [(3, "3 images"), (4, "4 images"), (5, "5 images")]
+
+    MUSIC_NONE = "none"
+    MUSIC_LIBRARY = "library"
+    MUSIC_GENERATED = "generated"
+    MUSIC_CHOICES = [
+        (MUSIC_NONE, "No music"),
+        (MUSIC_LIBRARY, "Random song from my music library"),
+        (MUSIC_GENERATED, "Generate copyright-free music"),
+    ]
+
+    CAPTION_NONE = "none"
+    CAPTION_AI = "ai"
+    CAPTION_MANUAL = "manual"
+    CAPTION_CHOICES = [
+        (CAPTION_NONE, "No text on images"),
+        (CAPTION_AI, "AI writes short captions on images"),
+        (CAPTION_MANUAL, "I'll type captions myself (edit each day before rendering)"),
+    ]
+
+    DRAFT = "draft"
+    QUEUED = "queued"
+    PLANNING = "planning"
+    RENDERING = "rendering"
+    DONE = "done"
+    FAILED = "failed"
+    STATUS_CHOICES = [
+        (DRAFT, "Draft"),
+        (QUEUED, "Queued"),
+        (PLANNING, "Planning"),
+        (RENDERING, "Rendering"),
+        (DONE, "Done"),
+        (FAILED, "Failed"),
+    ]
+
+    name = models.CharField(max_length=200)
+    topic = models.TextField(
+        help_text="What is this content about? e.g. 'Travel photos of Kerala backwaters for a travel page'."
+    )
+    target_audience = models.CharField(max_length=255, blank=True)
+    tone = models.CharField(max_length=100, default="friendly and inspiring")
+    language = models.CharField(max_length=8, choices=LANGUAGE_CHOICES, default="en")
+    days = models.PositiveSmallIntegerField(choices=DAY_CHOICES, default=10)
+    start_date = models.DateField(help_text="Day 1 of the campaign.")
+    images_per_post = models.PositiveSmallIntegerField(choices=IMAGES_PER_POST_CHOICES, default=5)
+    seconds_per_image = models.FloatField(
+        default=4.0,
+        help_text="How long each image shows in videos (2-20 seconds).",
+        validators=[MinValueValidator(2.0), MaxValueValidator(20.0)],
+    )
+    music_mode = models.CharField(max_length=10, choices=MUSIC_CHOICES, default=MUSIC_GENERATED)
+    caption_mode = models.CharField(max_length=10, choices=CAPTION_CHOICES, default=CAPTION_NONE)
+    use_web_search_for_trends = models.BooleanField(
+        default=False,
+        help_text="Let Claude search the web for current trending keywords and hashtags (slower, costs more).",
+    )
+    images = models.ManyToManyField(
+        ImageAsset,
+        blank=True,
+        related_name="campaigns",
+        help_text="Images to use. Leave empty to use all active images.",
+    )
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=DRAFT, editable=False)
+    status_message = models.TextField(blank=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.name
+
+    def image_pool(self):
+        chosen = self.images.filter(is_active=True)
+        if chosen.exists():
+            return chosen
+        return ImageAsset.objects.filter(is_active=True)
+
+
+class CampaignTarget(models.Model):
+    """One platform + format a campaign produces for every day."""
+
+    campaign = models.ForeignKey(Campaign, on_delete=models.CASCADE, related_name="targets")
+    platform = models.CharField(max_length=16, choices=PLATFORM_CHOICES)
+    format = models.CharField(max_length=16, choices=FORMAT_CHOICES)
+
+    class Meta:
+        unique_together = [("campaign", "platform", "format")]
+        ordering = ["platform", "format"]
+
+    def __str__(self):
+        return self.spec.label
+
+    @property
+    def spec(self) -> platforms.FormatSpec:
+        return platforms.get_format(self.platform, self.format)
+
+    def clean(self):
+        try:
+            platforms.get_format(self.platform, self.format)
+        except platforms.UnsupportedFormat as exc:
+            raise ValidationError(str(exc)) from exc
