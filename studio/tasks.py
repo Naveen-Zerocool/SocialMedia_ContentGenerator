@@ -1,0 +1,280 @@
+"""Background tasks: plan a campaign, then render media and write text per output.
+
+generate_campaign(campaign_id)
+    plan days -> (AI captions) -> render_campaign
+render_campaign(campaign_id)
+    generated music per day -> for every PlatformOutput:
+        render_output   (all in parallel)
+        generate_text   (chained per platform target in day order, so each
+                         day can avoid repeating earlier days' titles)
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import tempfile
+
+from celery import chain, group, shared_task
+from django.core.files import File
+from django.db import transaction
+
+from .models import Campaign, DayPost, MusicTrack, OutputFile, PlatformOutput
+from .services import image_ops, music_synth, planner, platforms, video
+from .services.ai import captions as ai_captions
+from .services.ai import claude, metadata, placeholder
+
+log = logging.getLogger(__name__)
+
+
+def _set_campaign(campaign_id: int, status: str, message: str = "") -> None:
+    Campaign.objects.filter(pk=campaign_id).update(status=status, status_message=message)
+
+
+# --- Orchestration ----------------------------------------------------------
+
+@shared_task
+def generate_campaign(campaign_id: int) -> None:
+    """Plan the days (and AI captions), then start rendering."""
+    campaign = Campaign.objects.get(pk=campaign_id)
+    _set_campaign(campaign_id, Campaign.PLANNING, "Choosing images and music for each day…")
+    try:
+        _delete_generated_music(campaign)
+        planner.build_day_posts(campaign)
+    except planner.PlanningError as exc:
+        _set_campaign(campaign_id, Campaign.FAILED, str(exc))
+        return
+
+    notes = []
+    if campaign.caption_mode == Campaign.CAPTION_AI:
+        if claude.is_configured():
+            _set_campaign(campaign_id, Campaign.PLANNING, "Writing captions for the images…")
+            notes += _write_ai_captions(campaign)
+        else:
+            notes.append("AI captions skipped: no ANTHROPIC_API_KEY is set.")
+
+    if campaign.caption_mode == Campaign.CAPTION_MANUAL:
+        _set_campaign(
+            campaign_id,
+            Campaign.DRAFT,
+            "Days are planned. Type the captions for each day (Admin → Day posts), then use "
+            "'Render campaign' to create the videos and images.",
+        )
+        return
+    render_campaign.delay(campaign_id, " ".join(notes))
+
+
+def _write_ai_captions(campaign: Campaign) -> list[str]:
+    themes: list[str] = []
+    for day in campaign.day_posts.all():
+        try:
+            theme, caps = ai_captions.generate_for_day(day, themes)
+        except claude.ClaudeError as exc:
+            log.warning("Caption generation failed for %s: %s", day, exc)
+            return [f"AI captions stopped at day {day.day_number}: {exc}"]
+        themes.append(theme)
+        day.theme = theme
+        day.save(update_fields=["theme"])
+        for link, cap in zip(day.image_links.order_by("position"), caps):
+            link.caption = cap
+            link.save(update_fields=["caption"])
+    return []
+
+
+@shared_task
+def render_campaign(campaign_id: int, note: str = "", only_failed: bool = False) -> None:
+    """Create generated music if needed, then queue media and text tasks."""
+    campaign = Campaign.objects.get(pk=campaign_id)
+    outputs = PlatformOutput.objects.filter(day_post__campaign=campaign).select_related("target", "day_post")
+    if only_failed:
+        outputs = outputs.filter(media_status=PlatformOutput.FAILED) | outputs.filter(text_status=PlatformOutput.FAILED)
+    outputs = list(outputs.order_by("day_post__day_number"))
+    if not outputs:
+        _set_campaign(campaign_id, Campaign.FAILED, "Nothing to render. Check the campaign's platforms.")
+        return
+
+    if campaign.music_mode == Campaign.MUSIC_GENERATED:
+        _set_campaign(campaign_id, Campaign.RENDERING, "Composing copyright-free music…")
+        _ensure_generated_music(campaign)
+
+    PlatformOutput.objects.filter(pk__in=[o.pk for o in outputs]).update(
+        media_status=PlatformOutput.PENDING, text_status=PlatformOutput.PENDING, media_error="", text_error=""
+    )
+    _set_campaign(campaign_id, Campaign.RENDERING, note or "Rendering media and writing text…")
+
+    media = group(render_output.si(o.pk) for o in outputs)
+    by_target: dict[int, list[int]] = {}
+    for o in outputs:
+        by_target.setdefault(o.target_id, []).append(o.pk)
+    text = group(chain(*(generate_text.si(pk) for pk in pks)) for pks in by_target.values())
+    transaction.on_commit(lambda: (media.apply_async(), text.apply_async()))
+
+
+def _video_seconds(campaign: Campaign) -> float:
+    longest = 0.0
+    for target in campaign.targets.all():
+        spec = target.spec
+        if spec.is_video:
+            timing = video.plan_timing(campaign.images_per_post, campaign.seconds_per_image, spec.max_seconds)
+            longest = max(longest, timing.total)
+    return longest
+
+
+def _ensure_generated_music(campaign: Campaign) -> None:
+    seconds = _video_seconds(campaign)
+    if not seconds:
+        return  # image-only campaign: no music needed
+    for day in campaign.day_posts.select_related("music"):
+        track = day.music
+        if track and track.source == MusicTrack.GENERATED and (track.duration or 0) >= seconds - 0.1:
+            continue
+        new_track = music_synth.create_track(seconds + 1, seed=campaign.pk * 1000 + day.day_number)
+        day.music = new_track
+        day.save(update_fields=["music"])
+        if track and track.source == MusicTrack.GENERATED and not track.day_posts.exists():
+            track.delete()
+
+
+def _delete_generated_music(campaign: Campaign) -> None:
+    ids = list(
+        campaign.day_posts.filter(music__source=MusicTrack.GENERATED).values_list("music_id", flat=True)
+    )
+    for track in MusicTrack.objects.filter(pk__in=ids):
+        if not track.day_posts.exclude(campaign=campaign).exists():
+            track.delete()
+
+
+def update_campaign_status(campaign_id: int) -> None:
+    qs = PlatformOutput.objects.filter(day_post__campaign_id=campaign_id)
+    busy = {PlatformOutput.PENDING, PlatformOutput.RENDERING}
+    if qs.filter(media_status__in=busy).exists() or qs.filter(text_status__in=busy).exists():
+        return
+    total = qs.count()
+    failed = qs.filter(media_status=PlatformOutput.FAILED).count() + qs.filter(text_status=PlatformOutput.FAILED).count()
+    placeholders = qs.filter(text_is_placeholder=True).count()
+    if failed and failed >= total * 2:
+        _set_campaign(campaign_id, Campaign.FAILED, "Everything failed. Open an output in the admin to see the error.")
+        return
+    parts = [f"Ready: {total} outputs."]
+    if failed:
+        parts.append(f"{failed} step(s) failed; use 'Retry failed' to try them again.")
+    if placeholders:
+        parts.append(f"{placeholders} output(s) use placeholder text (no API key or AI error).")
+    _set_campaign(campaign_id, Campaign.DONE, " ".join(parts))
+
+
+# --- Media ------------------------------------------------------------------
+
+def _clear_media(output: PlatformOutput) -> None:
+    for f in output.files.all():
+        f.delete()
+    if output.thumbnail:
+        output.thumbnail.delete(save=False)
+
+
+@shared_task
+def render_output(output_id: int) -> None:
+    output = PlatformOutput.objects.select_related("target", "day_post__campaign", "day_post__music").get(pk=output_id)
+    PlatformOutput.objects.filter(pk=output_id).update(media_status=PlatformOutput.RENDERING, media_error="")
+    try:
+        _render(output)
+    except Exception as exc:  # noqa: BLE001 - any failure is recorded on the output
+        log.exception("Rendering %s failed", output)
+        PlatformOutput.objects.filter(pk=output_id).update(media_status=PlatformOutput.FAILED, media_error=str(exc)[:2000])
+    else:
+        PlatformOutput.objects.filter(pk=output_id).update(media_status=PlatformOutput.DONE)
+    update_campaign_status(output.day_post.campaign_id)
+
+
+def _render(output: PlatformOutput) -> None:
+    day: DayPost = output.day_post
+    campaign = day.campaign
+    spec = output.target.spec
+    use_captions = campaign.caption_mode != Campaign.CAPTION_NONE
+    links = list(day.image_links.select_related("image").order_by("position"))
+    if not links:
+        raise RuntimeError("This day has no images")
+    if spec.format == platforms.IMAGE_POST:
+        links = links[:1]
+    elif not spec.is_video:
+        links = links[: spec.max_images]
+
+    _clear_media(output)
+    base = f"day{day.day_number:02d}_{spec.platform}_{spec.format}"
+    with tempfile.TemporaryDirectory() as tmp:
+        frames = []
+        for i, link in enumerate(links):
+            img = image_ops.prepare(link.image.image.path, spec)
+            if use_captions and link.caption.strip():
+                img = image_ops.draw_caption(img, link.caption, spec)
+            path = os.path.join(tmp, f"{base}_{i + 1}.jpg")
+            image_ops.save_jpeg(img, path)
+            frames.append(path)
+
+        if spec.is_video:
+            music = day.music.file.path if (day.music and campaign.music_mode != Campaign.MUSIC_NONE) else None
+            out_path = os.path.join(tmp, f"{base}.mp4")
+            timing = video.render_video(frames, out_path, spec, campaign.seconds_per_image, music, seed=output.pk)
+            _attach(output, out_path, OutputFile.VIDEO, 0)
+            thumb_path = os.path.join(tmp, f"{base}_thumb.jpg")
+            video.extract_thumbnail(out_path, thumb_path, spec.thumbnail or (spec.width, spec.height), at=min(1.0, timing.total / 2))
+            output.duration = timing.total
+        else:
+            for i, path in enumerate(frames):
+                _attach(output, path, OutputFile.IMAGE, i)
+            thumb_path = frames[0]
+            output.duration = None
+
+        with open(thumb_path, "rb") as fh:
+            output.thumbnail.save(f"{base}_thumb.jpg", File(fh), save=False)
+    output.width, output.height = spec.width, spec.height
+    output.save(update_fields=["thumbnail", "width", "height", "duration", "updated_at"])
+
+
+def _attach(output: PlatformOutput, path: str, kind: str, position: int) -> None:
+    with open(path, "rb") as fh:
+        f = OutputFile(output=output, kind=kind, position=position, size_bytes=os.path.getsize(path))
+        f.file.save(os.path.basename(path), File(fh), save=False)
+        f.save()
+
+
+# --- Text -------------------------------------------------------------------
+
+@shared_task(bind=True, max_retries=5)
+def generate_text(self, output_id: int) -> None:
+    output = PlatformOutput.objects.select_related("target", "day_post__campaign").get(pk=output_id)
+    PlatformOutput.objects.filter(pk=output_id).update(text_status=PlatformOutput.RENDERING, text_error="")
+    is_placeholder = False
+    error = ""
+    try:
+        if claude.is_configured():
+            meta = metadata.generate(output, _previous_titles(output))
+        else:
+            meta, is_placeholder = placeholder.generate(output), True
+    except claude.ClaudeRetryable as exc:
+        if self.request.retries < self.max_retries:
+            raise self.retry(exc=exc, countdown=min(30 * 2**self.request.retries, 600))
+        meta, is_placeholder, error = placeholder.generate(output), True, str(exc)
+    except Exception as exc:  # noqa: BLE001 - fall back to placeholder text, record the error
+        log.exception("Text generation for %s failed", output)
+        meta, is_placeholder, error = placeholder.generate(output), True, str(exc)[:2000]
+
+    PlatformOutput.objects.filter(pk=output_id).update(
+        **meta.as_fields(),
+        text_is_placeholder=is_placeholder,
+        text_status=PlatformOutput.DONE,
+        text_error=error,
+    )
+    update_campaign_status(output.day_post.campaign_id)
+
+
+def _previous_titles(output: PlatformOutput) -> list[str]:
+    earlier = PlatformOutput.objects.filter(
+        target=output.target, day_post__day_number__lt=output.day_post.day_number, text_status=PlatformOutput.DONE
+    ).order_by("day_post__day_number")
+    titles = []
+    for o in earlier:
+        text = o.title or o.caption or o.description
+        if text:
+            titles.append(text.splitlines()[0][:120])
+    return titles

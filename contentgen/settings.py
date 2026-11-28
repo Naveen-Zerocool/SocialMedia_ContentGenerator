@@ -3,6 +3,7 @@
 All deployment-specific values come from environment variables (see .env.example).
 """
 
+import sys
 from pathlib import Path
 
 import environ
@@ -120,7 +121,12 @@ LOGOUT_REDIRECT_URL = "/accounts/login/"
 REDIS_URL = env("REDIS_URL", default="redis://localhost:6379/0")
 CELERY_BROKER_URL = REDIS_URL
 CELERY_RESULT_BACKEND = REDIS_URL
-CELERY_TASK_ALWAYS_EAGER = env.bool("CELERY_TASK_ALWAYS_EAGER", default=False)
+TESTING = len(sys.argv) > 1 and sys.argv[1] == "test"
+# Tests run tasks inline (no Redis/worker needed).
+CELERY_TASK_ALWAYS_EAGER = TESTING or env.bool("CELERY_TASK_ALWAYS_EAGER", default=False)
+CELERY_TASK_EAGER_PROPAGATES = TESTING
+if TESTING:
+    CELERY_RESULT_BACKEND = "cache+memory://"
 CELERY_TASK_ACKS_LATE = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_TASK_TIME_LIMIT = 60 * 30

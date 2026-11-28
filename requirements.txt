@@ -6,7 +6,7 @@ gunicorn==27.0.1
 
 # Database / queue
 psycopg[binary]==3.3.9
-celery==5.7.0
+celery[redis]==5.7.0
 redis==8.2.0
 
 # Media processing (ffmpeg itself is installed in the Docker image)
