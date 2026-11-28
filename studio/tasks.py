@@ -5,7 +5,7 @@ generate_campaign(campaign_id)
 render_campaign(campaign_id)
     generated music per day -> for every PlatformOutput:
         render_output   (all in parallel)
-        generate_text   (chained per platform target in day order, so each
+        generate_texts  (one task per platform target, in day order, so each
                          day can avoid repeating earlier days' titles)
 """
 
@@ -15,7 +15,7 @@ import logging
 import os
 import tempfile
 
-from celery import chain, group, shared_task
+from celery import group, shared_task
 from django.core.files import File
 from django.db import transaction
 from django.db.models import Q
@@ -111,7 +111,7 @@ def render_campaign(campaign_id: int, note: str = "", only_failed: bool = False)
     by_target: dict[int, list[int]] = {}
     for o in outputs:
         by_target.setdefault(o.target_id, []).append(o.pk)
-    text = group(chain(*(generate_text.si(pk) for pk in pks)) for pks in by_target.values())
+    text = group(generate_texts.si(pks) for pks in by_target.values())
     transaction.on_commit(lambda: (media.apply_async(), text.apply_async()))
 
 
@@ -262,6 +262,35 @@ def _attach(output: PlatformOutput, path: str, kind: str, position: int) -> None
 
 @shared_task(bind=True, max_retries=5)
 def generate_text(self, output_id: int) -> None:
+    """Write the text for one output."""
+    _texts_in_order(self, [output_id], single=True)
+
+
+@shared_task(bind=True, max_retries=5)
+def generate_texts(self, output_ids: list[int]) -> None:
+    """Write the text for several outputs of one platform, in day order.
+
+    Running them in order lets each day see the earlier days' titles and avoid
+    repeating them. On a temporary API error the task retries from the output
+    that failed.
+    """
+    _texts_in_order(self, output_ids)
+
+
+def _texts_in_order(task, output_ids: list[int], single: bool = False) -> None:
+    for index, output_id in enumerate(output_ids):
+        try:
+            _write_text(output_id, allow_retry=task.request.retries < task.max_retries)
+        except claude.ClaudeRetryable as exc:
+            remaining = output_ids[index:]
+            raise task.retry(
+                args=[remaining[0]] if single else [remaining],
+                exc=exc,
+                countdown=min(30 * 2**task.request.retries, 600),
+            )
+
+
+def _write_text(output_id: int, allow_retry: bool) -> None:
     output = PlatformOutput.objects.select_related("target", "day_post__campaign").get(pk=output_id)
     PlatformOutput.objects.filter(pk=output_id).update(text_status=PlatformOutput.RENDERING, text_error="")
     is_placeholder = False
@@ -272,8 +301,8 @@ def generate_text(self, output_id: int) -> None:
         else:
             meta, is_placeholder = placeholder.generate(output), True
     except claude.ClaudeRetryable as exc:
-        if self.request.retries < self.max_retries:
-            raise self.retry(exc=exc, countdown=min(30 * 2**self.request.retries, 600))
+        if allow_retry:
+            raise
         meta, is_placeholder, error = placeholder.generate(output), True, str(exc)
     except Exception as exc:  # noqa: BLE001 - fall back to placeholder text, record the error
         log.exception("Text generation for %s failed", output)

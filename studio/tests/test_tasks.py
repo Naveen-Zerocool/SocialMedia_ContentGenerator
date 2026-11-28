@@ -27,6 +27,43 @@ class PipelineTests(TempMediaMixin, TestCase):
         CampaignTarget.objects.create(campaign=self.campaign, platform="youtube", format="short_video")
         CampaignTarget.objects.create(campaign=self.campaign, platform="instagram", format="carousel")
 
+    def test_text_for_many_days_runs_as_one_task_from_a_worker(self):
+        """Regression: chaining text tasks failed with 'Never call result.get() within a task'."""
+        self.campaign.days = 4
+        self.campaign.music_mode = Campaign.MUSIC_NONE
+        self.campaign.save()
+        self.campaign.targets.filter(platform="youtube").delete()
+        # Simulate a worker process, where waiting on another task's result is forbidden.
+        with mock.patch("celery.result.task_join_will_block", return_value=True), \
+                self.captureOnCommitCallbacks(execute=True):
+            tasks.generate_campaign.delay(self.campaign.pk)
+        self.campaign.refresh_from_db()
+        self.assertEqual(self.campaign.status, Campaign.DONE, self.campaign.status_message)
+        self.assertEqual(PlatformOutput.objects.filter(text_status=PlatformOutput.DONE).count(), 4)
+
+    def test_text_retry_resumes_from_failed_output(self):
+        from studio.services.ai import claude
+
+        self.campaign.music_mode = Campaign.MUSIC_NONE
+        self.campaign.save()
+        from studio.services.planner import build_day_posts
+
+        build_day_posts(self.campaign)
+        ids = list(PlatformOutput.objects.filter(target__platform="instagram").order_by("day_post__day_number").values_list("pk", flat=True))
+        calls = []
+
+        def fake_write(output_id, allow_retry):
+            calls.append(output_id)
+            if len(calls) == 2:
+                raise claude.ClaudeRetryable("rate limited")
+
+        with mock.patch.object(tasks, "_write_text", side_effect=fake_write), \
+                mock.patch.object(tasks.generate_texts, "retry", side_effect=RuntimeError("retry")) as retry:
+            with self.assertRaises(RuntimeError):
+                tasks.generate_texts(ids)
+        self.assertEqual(calls, ids[:2])
+        self.assertEqual(retry.call_args.kwargs["args"], [ids[1:]])
+
     def test_full_pipeline_without_api_key(self):
         with self.captureOnCommitCallbacks(execute=True):
             tasks.generate_campaign(self.campaign.pk)
