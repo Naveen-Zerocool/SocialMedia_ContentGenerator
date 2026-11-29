@@ -138,7 +138,7 @@ class CampaignAdmin(admin.ModelAdmin):
         ("Schedule", {"fields": ("days", "start_date")}),
         ("Where to post", {"fields": ("target_choices",)}),
         ("Media", {"fields": ("images_per_post", "seconds_per_image", "music_mode", "caption_mode", "images")}),
-        ("AI options", {"fields": ("use_web_search_for_trends",)}),
+        ("AI options", {"fields": ("use_viral_plan", "viral_overlays", "use_web_search_for_trends")}),
         ("Status", {"fields": ("status", "status_message", "created_at", "updated_at")}),
     )
 

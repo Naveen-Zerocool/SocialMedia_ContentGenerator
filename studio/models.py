@@ -161,6 +161,19 @@ class Campaign(models.Model):
     )
     music_mode = models.CharField(max_length=10, choices=MUSIC_CHOICES, default=MUSIC_GENERATED)
     caption_mode = models.CharField(max_length=10, choices=CAPTION_CHOICES, default=CAPTION_NONE)
+    use_viral_plan = models.BooleanField(
+        "AI viral plan",
+        default=True,
+        help_text=(
+            "For each platform and day, the AI picks the hook, image order, pacing (when Auto), "
+            "thumbnail text, posting time and tips. Needs an API key; otherwise defaults are used."
+        ),
+    )
+    viral_overlays = models.BooleanField(
+        "Hook and call-to-action text on videos/images",
+        default=True,
+        help_text="Draw the AI's hook on the first image and its call to action on the last image.",
+    )
     use_web_search_for_trends = models.BooleanField(
         default=False,
         help_text="Let Claude search the web for current trending keywords and hashtags (slower, costs more).",
@@ -328,6 +341,9 @@ class PlatformOutput(models.Model):
     tags = models.JSONField(default=list, blank=True)
     hashtags = models.JSONField(default=list, blank=True)
     extra = models.JSONField(default=dict, blank=True)
+
+    # Viral plan (hook, CTA, image order, pacing, thumbnail text, posting time, tips)
+    plan = models.JSONField(default=dict, blank=True)
 
     # Posting
     posted = models.BooleanField(default=False)
