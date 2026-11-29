@@ -217,13 +217,22 @@ def _render(output: PlatformOutput) -> None:
     campaign = day.campaign
     spec = output.target.spec
     use_captions = campaign.caption_mode != Campaign.CAPTION_NONE
+    plan = output.plan or {}
     links = list(day.image_links.select_related("image").order_by("position"))
     if not links:
         raise RuntimeError("This day has no images")
+    # The viral plan may put the strongest image first.
+    order = plan.get("image_order") or []
+    if sorted(order) == list(range(len(links))):
+        links = [links[i] for i in order]
     if spec.format == platforms.IMAGE_POST:
         links = links[:1]
     elif not spec.is_video:
         links = links[: spec.max_images]
+
+    overlays = campaign.viral_overlays
+    hook = (plan.get("hook_text") or "").strip() if overlays else ""
+    cta = (plan.get("cta_text") or "").strip() if overlays and len(links) > 1 else ""
 
     _clear_media(output)
     base = f"day{day.day_number:02d}_{spec.platform}_{spec.format}"
@@ -233,6 +242,10 @@ def _render(output: PlatformOutput) -> None:
             img = image_ops.prepare(link.image.image.path, spec)
             if use_captions and link.caption.strip():
                 img = image_ops.draw_caption(img, link.caption, spec)
+            if i == 0 and hook:
+                img = image_ops.draw_hook(img, hook, spec)
+            if i == len(links) - 1 and cta:
+                img = image_ops.draw_cta(img, cta, spec)
             path = os.path.join(tmp, f"{base}_{i + 1}.jpg")
             image_ops.save_jpeg(img, path)
             frames.append(path)
@@ -240,12 +253,18 @@ def _render(output: PlatformOutput) -> None:
         if spec.is_video:
             music = day.music.file.path if (day.music and campaign.music_mode != Campaign.MUSIC_NONE) else None
             out_path = os.path.join(tmp, f"{base}.mp4")
-            timing = video.render_video(
-                frames, out_path, spec, campaign.seconds_for(spec.format), music, seed=output.pk
-            )
+            seconds = plan.get("seconds_per_image") or campaign.seconds_for(spec.format)
+            timing = video.render_video(frames, out_path, spec, seconds, music, seed=output.pk)
             _attach(output, out_path, OutputFile.VIDEO, 0)
             thumb_path = os.path.join(tmp, f"{base}_thumb.jpg")
-            video.extract_thumbnail(out_path, thumb_path, spec.thumbnail or (spec.width, spec.height), at=min(1.0, timing.total / 2))
+            thumb_size = spec.thumbnail or (spec.width, spec.height)
+            if spec.format == platforms.LONG_VIDEO and plan.get("thumbnail_text"):
+                # Custom thumbnail: strongest image + big words (drives click-through on YouTube).
+                image_ops.save_jpeg(
+                    image_ops.make_thumbnail(links[0].image.image.path, thumb_size, plan["thumbnail_text"]), thumb_path
+                )
+            else:
+                video.extract_thumbnail(out_path, thumb_path, thumb_size, at=min(1.0, timing.total / 2))
             output.duration = timing.total
         else:
             for i, path in enumerate(frames):

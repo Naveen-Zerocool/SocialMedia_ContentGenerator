@@ -175,8 +175,42 @@ def _wrap(draw: ImageDraw.ImageDraw, text: str, font, max_width: int, direction:
     return lines
 
 
-def draw_caption(img: Image.Image, text: str, spec: platforms.FormatSpec, max_lines: int = 3) -> Image.Image:
-    """Draw ``text`` in the lower part of the image, inside the safe zone."""
+BOTTOM, TOP, CENTER = "bottom", "top", "center"
+HOOK_COLOR = (255, 214, 10)  # bright yellow: the classic high-attention hook colour
+
+
+def draw_hook(img: Image.Image, text: str, spec: platforms.FormatSpec) -> Image.Image:
+    """Big hook text at the top of the first frame (inside the safe zone)."""
+    return draw_caption(img, text, spec, max_lines=2, position=TOP, scale=1.25, fill=HOOK_COLOR)
+
+
+def draw_cta(img: Image.Image, text: str, spec: platforms.FormatSpec) -> Image.Image:
+    """Call to action in the middle of the last frame (the 'end card')."""
+    return draw_caption(img, text, spec, max_lines=2, position=CENTER, scale=1.0)
+
+
+def make_thumbnail(path: str | Path, size: tuple[int, int], text: str = "") -> Image.Image:
+    """A thumbnail from one image, with big high-contrast words if ``text`` is given."""
+    w, h = size
+    img = fit(load_rgb(path), w, h)
+    img = ImageEnhance.Contrast(img).enhance(1.15)
+    img = ImageEnhance.Color(img).enhance(1.2)
+    if text.strip():
+        spec = platforms.FormatSpec("thumbnail", "thumbnail", "Thumbnail", w, h, safe_top=0.08, safe_bottom=0.08)
+        img = draw_caption(img, text.upper(), spec, max_lines=2, position=CENTER, scale=2.0, fill=HOOK_COLOR)
+    return img
+
+
+def draw_caption(
+    img: Image.Image,
+    text: str,
+    spec: platforms.FormatSpec,
+    max_lines: int = 3,
+    position: str = BOTTOM,
+    scale: float = 1.0,
+    fill: tuple[int, int, int] = (255, 255, 255),
+) -> Image.Image:
+    """Draw ``text`` inside the safe zone: at the bottom (default), top or centre."""
     text = " ".join(text.split())
     if not text:
         return img
@@ -187,7 +221,7 @@ def draw_caption(img: Image.Image, text: str, spec: platforms.FormatSpec, max_li
     draw = ImageDraw.Draw(img)
     max_width = int(w * 0.84)
 
-    size = int(min(w, h) * 0.075)
+    size = int(min(w, h) * 0.075 * scale)
     min_size = int(min(w, h) * 0.035)
     while True:
         font = load_font(script, size)
@@ -199,8 +233,14 @@ def draw_caption(img: Image.Image, text: str, spec: platforms.FormatSpec, max_li
 
     line_height = int(size * 1.3)
     block_h = line_height * len(lines)
+    safe_top = int(h * spec.safe_top) + int(h * 0.02)
     bottom = int(h * (1 - spec.safe_bottom)) - int(h * 0.03)
-    top = max(int(h * spec.safe_top), bottom - block_h)
+    if position == TOP:
+        top = safe_top
+    elif position == CENTER:
+        top = max(safe_top, (h - block_h) // 2)
+    else:
+        top = max(safe_top, bottom - block_h)
 
     # Soft dark band behind the text for readability.
     band = Image.new("L", (w, h), 0)
@@ -215,7 +255,7 @@ def draw_caption(img: Image.Image, text: str, spec: platforms.FormatSpec, max_li
 
     stroke = max(2, size // 16)
     for i, line in enumerate(lines):
-        kwargs = {"font": font, "stroke_width": stroke, "stroke_fill": (0, 0, 0), "fill": (255, 255, 255)}
+        kwargs = {"font": font, "stroke_width": stroke, "stroke_fill": (0, 0, 0), "fill": fill}
         if direction:
             kwargs["direction"] = direction
         line_w = draw.textlength(line, font=font, **({"direction": direction} if direction else {}))
