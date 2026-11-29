@@ -34,6 +34,27 @@ class CampaignModelTests(TempMediaMixin, TestCase):
             bad.full_clean()
 
     def test_seconds_per_image_bounds(self):
-        c = Campaign(name="x", topic="y", start_date=datetime.date.today(), seconds_per_image=1)
-        with self.assertRaises(ValidationError):
-            c.full_clean()
+        for bad in (0.5, 61):
+            c = Campaign(name="x", topic="y", start_date=datetime.date.today(), seconds_per_image=bad)
+            with self.assertRaises(ValidationError):
+                c.full_clean()
+        for ok in (None, 1, 7.5, 60):
+            Campaign(name="x", topic="y", start_date=datetime.date.today(), seconds_per_image=ok).full_clean()
+
+    def test_any_number_of_days(self):
+        for ok in (1, 7, 14, 23, 365):
+            Campaign(name="x", topic="y", start_date=datetime.date.today(), days=ok).full_clean()
+        for bad in (0, 366):
+            with self.assertRaises(ValidationError):
+                Campaign(name="x", topic="y", start_date=datetime.date.today(), days=bad).full_clean()
+
+    def test_seconds_for_auto_and_fixed(self):
+        auto = Campaign(name="x", topic="y", start_date=datetime.date.today())
+        self.assertTrue(auto.auto_pacing)
+        self.assertEqual(auto.seconds_for("short_video"), 2.5)
+        self.assertEqual(auto.seconds_for("long_video"), 5.0)
+        self.assertEqual(auto.seconds_for("short_video", suggested=3.2), 3.2)
+        self.assertEqual(auto.seconds_for("short_video", suggested=12), 4.0)  # clamped to the Shorts range
+        self.assertEqual(auto.seconds_for("long_video", suggested=0.5), 3.0)
+        fixed = Campaign(name="x", topic="y", start_date=datetime.date.today(), seconds_per_image=6)
+        self.assertEqual(fixed.seconds_for("short_video", suggested=2), 6.0)  # your value always wins

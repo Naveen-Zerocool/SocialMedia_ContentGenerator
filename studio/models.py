@@ -99,7 +99,7 @@ class MusicTrack(models.Model):
 class Campaign(models.Model):
     """A batch of N days of content for one or more platforms."""
 
-    DAY_CHOICES = [(10, "10 days"), (20, "20 days"), (30, "30 days")]
+    MAX_DAYS = 365
     IMAGES_PER_POST_CHOICES = [(3, "3 images"), (4, "4 images"), (5, "5 images")]
 
     MUSIC_NONE = "none"
@@ -142,13 +142,22 @@ class Campaign(models.Model):
     target_audience = models.CharField(max_length=255, blank=True)
     tone = models.CharField(max_length=100, default="friendly and inspiring")
     language = models.CharField(max_length=8, choices=LANGUAGE_CHOICES, default="en")
-    days = models.PositiveSmallIntegerField(choices=DAY_CHOICES, default=10)
+    days = models.PositiveSmallIntegerField(
+        default=10,
+        validators=[MinValueValidator(1), MaxValueValidator(MAX_DAYS)],
+        help_text=f"Any number from 1 to {MAX_DAYS}, e.g. 7, 10, 14, 30.",
+    )
     start_date = models.DateField(help_text="Day 1 of the campaign.")
     images_per_post = models.PositiveSmallIntegerField(choices=IMAGES_PER_POST_CHOICES, default=5)
     seconds_per_image = models.FloatField(
-        default=4.0,
-        help_text="How long each image shows in videos (2-20 seconds).",
-        validators=[MinValueValidator(2.0), MaxValueValidator(20.0)],
+        null=True,
+        blank=True,
+        default=None,
+        help_text=(
+            "How long each image shows in videos (1-60 seconds). Leave empty for Auto: the AI picks "
+            "the best pacing for each platform (e.g. fast cuts for Shorts, slower for 16:9 videos)."
+        ),
+        validators=[MinValueValidator(1.0), MaxValueValidator(60.0)],
     )
     music_mode = models.CharField(max_length=10, choices=MUSIC_CHOICES, default=MUSIC_GENERATED)
     caption_mode = models.CharField(max_length=10, choices=CAPTION_CHOICES, default=CAPTION_NONE)
@@ -193,6 +202,19 @@ class Campaign(models.Model):
             "percent": int(round(100 * (done + failed) / steps)) if steps else 0,
             "posted": outputs.filter(posted=True).count(),
         }
+
+    @property
+    def auto_pacing(self) -> bool:
+        return self.seconds_per_image is None
+
+    def seconds_for(self, fmt: str, suggested: float | None = None) -> float:
+        """Seconds per image for a video format: the campaign value, else the AI's
+        suggestion (kept inside the format's range), else the format default."""
+        if self.seconds_per_image is not None:
+            return float(self.seconds_per_image)
+        if suggested:
+            return platforms.clamp_seconds(fmt, suggested)
+        return platforms.pacing_for(fmt)["default"]
 
     @property
     def is_busy(self) -> bool:

@@ -16,8 +16,8 @@ class CampaignAdminTests(TempMediaMixin, TestCase):
     def _post(self, targets, pk=None):
         data = {
             "name": "Kerala", "topic": "Backwaters", "target_audience": "", "tone": "calm",
-            "language": "hi", "days": "10", "start_date": "2026-12-01", "images_per_post": "5",
-            "seconds_per_image": "4", "music_mode": "generated", "caption_mode": "none",
+            "language": "hi", "days": "7", "start_date": "2026-12-01", "images_per_post": "5",
+            "seconds_per_image": "", "music_mode": "generated", "caption_mode": "none",
             "target_choices": targets,
         }
         url = f"/admin/studio/campaign/{pk}/change/" if pk else "/admin/studio/campaign/add/"
@@ -27,6 +27,8 @@ class CampaignAdminTests(TempMediaMixin, TestCase):
         resp = self._post(["youtube:short_video", "instagram:carousel"])
         self.assertEqual(resp.status_code, 302, getattr(resp, "context", None) and resp.context["adminform"].form.errors)
         c = Campaign.objects.get()
+        self.assertEqual(c.days, 7)
+        self.assertIsNone(c.seconds_per_image)  # empty = Auto pacing
         self.assertEqual({(t.platform, t.format) for t in c.targets.all()},
                          {("youtube", "short_video"), ("instagram", "carousel")})
         # Edit: drop one target, add another.

@@ -120,7 +120,13 @@ def _video_seconds(campaign: Campaign) -> float:
     for target in campaign.targets.all():
         spec = target.spec
         if spec.is_video:
-            timing = video.plan_timing(campaign.images_per_post, campaign.seconds_per_image, spec.max_seconds)
+            # With Auto pacing, size the music for the slowest pacing the AI may choose.
+            seconds = (
+                campaign.seconds_per_image
+                if not campaign.auto_pacing
+                else platforms.pacing_for(spec.format)["max"]
+            )
+            timing = video.plan_timing(campaign.images_per_post, seconds, spec.max_seconds)
             longest = max(longest, timing.total)
     return longest
 
@@ -234,7 +240,9 @@ def _render(output: PlatformOutput) -> None:
         if spec.is_video:
             music = day.music.file.path if (day.music and campaign.music_mode != Campaign.MUSIC_NONE) else None
             out_path = os.path.join(tmp, f"{base}.mp4")
-            timing = video.render_video(frames, out_path, spec, campaign.seconds_per_image, music, seed=output.pk)
+            timing = video.render_video(
+                frames, out_path, spec, campaign.seconds_for(spec.format), music, seed=output.pk
+            )
             _attach(output, out_path, OutputFile.VIDEO, 0)
             thumb_path = os.path.join(tmp, f"{base}_thumb.jpg")
             video.extract_thumbnail(out_path, thumb_path, spec.thumbnail or (spec.width, spec.height), at=min(1.0, timing.total / 2))

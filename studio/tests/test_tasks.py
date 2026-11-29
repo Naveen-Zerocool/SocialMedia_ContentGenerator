@@ -22,7 +22,7 @@ class PipelineTests(TempMediaMixin, TestCase):
             name="Demo", topic="Calm abstract colours", start_date=datetime.date(2026, 12, 1),
             days=10, images_per_post=3, seconds_per_image=2, music_mode=Campaign.MUSIC_GENERATED,
         )
-        self.campaign.days = 2  # keep the test fast; the field choices are enforced by forms only
+        self.campaign.days = 2  # keep the test fast
         self.campaign.save()
         CampaignTarget.objects.create(campaign=self.campaign, platform="youtube", format="short_video")
         CampaignTarget.objects.create(campaign=self.campaign, platform="instagram", format="carousel")

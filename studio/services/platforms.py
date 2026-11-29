@@ -297,6 +297,23 @@ FORMATS: dict[tuple[str, str], FormatSpec] = {
 }
 
 
+# Pacing (seconds per image) used when the campaign is set to "Auto".
+# The AI viral plan picks a value inside the range; without AI the default is used.
+PACING = {
+    SHORT_VIDEO: {"default": 2.5, "min": 1.5, "max": 4.0},  # vertical: fast cuts keep viewers watching
+    LONG_VIDEO: {"default": 5.0, "min": 3.0, "max": 10.0},  # 16:9: calmer, more time per image
+}
+
+
+def pacing_for(fmt: str) -> dict:
+    return PACING.get(fmt, PACING[LONG_VIDEO])
+
+
+def clamp_seconds(fmt: str, seconds: float) -> float:
+    p = pacing_for(fmt)
+    return round(min(max(float(seconds), p["min"]), p["max"]), 2)
+
+
 class UnsupportedFormat(ValueError):
     pass
 
