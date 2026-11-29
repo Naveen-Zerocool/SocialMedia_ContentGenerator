@@ -168,6 +168,20 @@ def build_user_content(output, previous_titles: list[str], feedback: list[str] |
         lines.append("Text shown on the images: " + " | ".join(captions))
     if spec.format == platforms.SHORT_VIDEO and spec.platform == platforms.YOUTUBE:
         lines.append("This is a YouTube Short: include 'Shorts' as one of the hashtags.")
+    plan = output.plan or {}
+    if plan.get("source") == "ai":
+        strategy = []
+        if plan.get("title_angle"):
+            strategy.append(f"angle: {plan['title_angle']}")
+        if plan.get("hook_text"):
+            strategy.append(f"hook shown on the first frame: \"{plan['hook_text']}\"")
+        if plan.get("thumbnail_text"):
+            strategy.append(f"thumbnail text: \"{plan['thumbnail_text']}\" (the title should complement it, not repeat it)")
+        if strategy:
+            lines.append(
+                "Viral strategy for this post (make the title, opening line and caption reinforce it): "
+                + "; ".join(strategy)
+            )
     if previous_titles:
         lines.append("Titles/openings already used on earlier days (do not repeat them): " + " | ".join(previous_titles[-12:]))
     if campaign.use_web_search_for_trends:

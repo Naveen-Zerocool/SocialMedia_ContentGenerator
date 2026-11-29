@@ -3,10 +3,9 @@
 generate_campaign(campaign_id)
     plan days -> (AI captions) -> render_campaign
 render_campaign(campaign_id)
-    generated music per day -> for every PlatformOutput:
-        render_output   (all in parallel)
-        generate_texts  (one task per platform target, in day order, so each
-                         day can avoid repeating earlier days' titles)
+    generated music per day -> produce_target (one task per platform target):
+        for each day in order: viral plan (hook, order, pacing, ...) -> render_output (queued)
+        then generate_texts (in day order, so each day avoids earlier titles)
 """
 
 from __future__ import annotations
@@ -23,7 +22,7 @@ from django.db.models import Q
 from .models import Campaign, DayPost, MusicTrack, OutputFile, PlatformOutput
 from .services import image_ops, music_synth, planner, platforms, video
 from .services.ai import captions as ai_captions
-from .services.ai import claude, metadata, placeholder
+from .services.ai import claude, metadata, placeholder, viral
 
 log = logging.getLogger(__name__)
 
@@ -107,12 +106,59 @@ def render_campaign(campaign_id: int, note: str = "", only_failed: bool = False)
     )
     _set_campaign(campaign_id, Campaign.RENDERING, note or "Rendering media and writing text…")
 
-    media = group(render_output.si(o.pk) for o in outputs)
     by_target: dict[int, list[int]] = {}
     for o in outputs:
         by_target.setdefault(o.target_id, []).append(o.pk)
-    text = group(generate_texts.si(pks) for pks in by_target.values())
-    transaction.on_commit(lambda: (media.apply_async(), text.apply_async()))
+    # One task per platform target: viral plan per day (in order) -> queue render -> write text.
+    work = group(produce_target.si(pks, 0, not only_failed) for pks in by_target.values())
+    transaction.on_commit(work.apply_async)
+
+
+@shared_task(bind=True, max_retries=5)
+def produce_target(self, output_ids: list[int], start: int = 0, replan: bool = True) -> None:
+    """Plan each day's post for one platform target, queue its render, then write the texts.
+
+    Days are planned in order so each plan can avoid repeating earlier hooks.
+    On a temporary API error the task retries from the day that failed.
+    """
+    for index in range(start, len(output_ids)):
+        output_id = output_ids[index]
+        try:
+            _make_plan(output_id, replan=replan, allow_retry=self.request.retries < self.max_retries)
+        except claude.ClaudeRetryable as exc:
+            raise self.retry(args=[output_ids, index, replan], exc=exc, countdown=min(30 * 2**self.request.retries, 600))
+        render_output.delay(output_id)
+    generate_texts.delay(output_ids)
+
+
+def _make_plan(output_id: int, replan: bool = True, allow_retry: bool = False) -> None:
+    output = PlatformOutput.objects.select_related("target", "day_post__campaign").get(pk=output_id)
+    if output.plan and not replan:
+        return
+    campaign = output.day_post.campaign
+    images = output.day_post.ordered_images()
+    if not campaign.use_viral_plan:
+        plan = viral.fallback_plan(output, len(images), "AI viral plan is turned off for this campaign.")
+    elif not claude.is_configured():
+        plan = viral.fallback_plan(output, len(images), "No API key: using default pacing and order.")
+    else:
+        try:
+            plan = viral.generate(output, images, _previous_hooks(output))
+        except claude.ClaudeRetryable:
+            if allow_retry:
+                raise
+            plan = viral.fallback_plan(output, len(images), "The AI was unavailable; using defaults.")
+        except claude.ClaudeError as exc:
+            log.warning("Viral plan for %s failed: %s", output, exc)
+            plan = viral.fallback_plan(output, len(images), f"AI plan failed: {exc}"[:300])
+    PlatformOutput.objects.filter(pk=output_id).update(plan=plan)
+
+
+def _previous_hooks(output: PlatformOutput) -> list[str]:
+    earlier = PlatformOutput.objects.filter(
+        target=output.target, day_post__day_number__lt=output.day_post.day_number
+    ).order_by("day_post__day_number").values_list("plan", flat=True)
+    return [p.get("hook_text") for p in earlier if p and p.get("hook_text")]
 
 
 def _video_seconds(campaign: Campaign) -> float:
