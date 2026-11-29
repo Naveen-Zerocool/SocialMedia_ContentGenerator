@@ -2,7 +2,7 @@
 
 A Django app, run with Docker, that turns your photos (and optionally your music) into
 ready-to-post content for **YouTube, Instagram, X, Threads, Facebook and Reddit**, for
-10, 20 or 30 days at a time.
+any number of days at a time (7, 14, 30, …).
 
 For every day and every platform you pick, it creates:
 
@@ -13,6 +13,9 @@ For every day and every platform you pick, it creates:
 - **Text written by Claude** in the language you choose: title, description, keyword tags,
   hashtags, captions, subreddit suggestions, written for each platform's limits and
   best practices.
+- **An AI viral plan per platform and day:** the hook on the first frame, a call to action
+  at the end, the strongest image first, the pacing, YouTube thumbnail text, the best time
+  to post and growth tips.
 - **Optional captions drawn on the images** (AI-written or typed by you), in any script
   (Latin, Devanagari, Tamil, Arabic, CJK, …).
 
@@ -77,12 +80,16 @@ docker compose exec web python manage.py seed_demo --campaign
    Only use music you have the rights to.
 3. **Create a campaign:** *New campaign*:
    - *Topic*, *audience*, *tone* and *language*. These steer all the generated text.
-   - *Days*: 10, 20 or 30, and the *start date*.
+   - *Days*: any number from 1 to 365 (e.g. 7, 14, 30), and the *start date*.
    - *Platforms & formats*: tick any combination (for example YouTube Short + Instagram
      carousel + X video).
-   - *Images per post* (3–5), *seconds per image*, *music* (none / my library / generate),
+   - *Images per post* (3–5), *music* (none / my library / generate),
      *text on images* (none / AI / type my own).
+   - *Seconds per image*: leave **empty for Auto** (the AI picks the pacing per platform:
+     about 1.5–4 s for Shorts/Reels, 3–10 s for 16:9 videos), or type any value from 1 to 60
+     to use it everywhere.
    - *Images*: leave empty to use all active images, or pick specific ones.
+   - *AI viral plan* and *hook and call-to-action text* (both on by default). See below.
    - Optional: *let Claude search the web for trending keywords*. This is slower and costs more.
 4. Click **Save and generate content**. The campaign page shows live progress.
 5. Open a **day**. Each platform has its own tab:
@@ -91,7 +98,28 @@ docker compose exec web python manage.py seed_demo --campaign
      **Copy full post** (body + hashtags formatted the way that platform expects).
      Character counters turn red when you're over a limit.
    - **Regenerate text** or **Re-render** one output at any time.
+   - The **Viral strategy** card shows the hook, pacing, thumbnail text (with a download
+     link for 16:9 YouTube videos), best posting time and tips. **New AI plan & re-render**
+     tries a different plan.
    - After posting, click **Mark as posted** (optionally paste the post link).
+
+### The AI viral plan
+
+Before rendering, Claude looks at each day's images and plans the post for that platform,
+following a playbook per format (stored in `studio/services/ai/viral.py`):
+
+| | What the plan decides |
+|---|---|
+| **YouTube Shorts** | A bold hook in the first second, fast pacing (15–35 s total), the strongest image first, a "subscribe" end card, tips like pinning a question comment |
+| **YouTube 16:9** | 2–4 high-contrast thumbnail words (a custom 1280×720 thumbnail is created), a title angle that complements the thumbnail, calmer pacing |
+| **Reels / Facebook / X / Threads** | Hook for muted autoplay, share-driving CTAs, conversational tone on Threads |
+| **Reddit** | Plain, honest hooks and no "subscribe" CTA (Redditors dislike marketing) |
+| **Carousels / image posts** | Most eye-catching image first, "save this" CTA on the last slide |
+
+Each day gets a different hook from the earlier days, and the title and description are written
+to match the plan's angle. Your own *seconds per image* always overrides the AI's pacing.
+Without an API key, or with the plan turned off, sensible defaults are used (original image
+order, standard pacing, general posting times) and the card says so.
 
 ### Images and music: how days are planned
 
@@ -136,9 +164,9 @@ media/
 
 ## 6. AI usage and cost
 
-Each output makes one Claude request (two if the first answer broke a length limit). AI
-captions add one request per day. A 30-day campaign for 3 platforms is therefore about
-90–120 requests. Small preview images (512 px) are sent with each request so the text
+Each output makes two Claude requests: the viral plan and the text (plus one more if the text
+broke a length limit). AI captions add one request per day. A 30-day campaign for 3 platforms
+is therefore about 180–220 requests. Small preview images (512 px) are sent with each request so the text
 matches the photos. Turning on web search adds a few searches per request. Track your usage
 in the Anthropic Console.
 
