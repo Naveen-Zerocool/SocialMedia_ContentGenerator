@@ -90,3 +90,7 @@ form.inline { display: inline; }
 .counter.over { color: var(--bad); font-weight: 600; }
 .copied { color: var(--ok) !important; border-color: var(--ok) !important; }
 .daynav { display: flex; justify-content: space-between; gap: 8px; margin-top: 24px; }
+.strategy dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0; }
+.strategy dt { color: var(--muted); }
+.strategy dd { margin: 0; }
+.strategy .tips { margin: 6px 0 10px; padding-left: 18px; }

@@ -54,6 +54,28 @@
       <p class="small muted">{{ o.width }}×{{ o.height }}{% if o.duration %} · {{ o.duration|floatformat:1 }}s{% endif %} · {{ panel.files|length }} file{{ panel.files|length|pluralize }}</p>
       <p class="small muted">Also on your disk in <code>media/{{ panel.folder }}</code></p>
       {% endif %}
+
+      {% with plan=o.plan %}{% if plan %}
+      <div class="card strategy" style="margin-top:12px">
+        <div class="field-head">
+          <strong>Viral strategy</strong>
+          <span class="chip {% if plan.source == 'ai' %}done{% else %}pending{% endif %}">{% if plan.source == 'ai' %}AI plan{% else %}defaults{% endif %}</span>
+        </div>
+        {% if plan.note %}<p class="small muted">{{ plan.note }}</p>{% endif %}
+        <dl class="small">
+          {% if plan.hook_text %}<dt>Hook (first frame)</dt><dd>{{ plan.hook_text }}</dd>{% endif %}
+          {% if plan.cta_text %}<dt>Call to action (last frame)</dt><dd>{{ plan.cta_text }}</dd>{% endif %}
+          {% if plan.seconds_per_image %}<dt>Pacing</dt><dd>{{ plan.seconds_per_image }}s per image{% if o.duration %} · {{ o.duration|floatformat:1 }}s total{% endif %}{% if campaign.auto_pacing %} (Auto){% endif %}</dd>{% endif %}
+          {% if plan.thumbnail_text %}<dt>Thumbnail text</dt><dd>{{ plan.thumbnail_text }}{% if o.thumbnail %} · <a href="{{ o.thumbnail.url }}" download>Download thumbnail</a>{% endif %}</dd>{% endif %}
+          {% if plan.title_angle %}<dt>Angle</dt><dd>{{ plan.title_angle }}</dd>{% endif %}
+          {% if plan.posting_time %}<dt>Best time to post</dt><dd>{{ plan.posting_time }}</dd>{% endif %}
+        </dl>
+        {% if plan.tips %}<ul class="small tips">{% for tip in plan.tips %}<li>{{ tip }}</li>{% endfor %}</ul>{% endif %}
+        <form method="post" action="{% url 'studio:output_action' o.pk 'replan' %}">
+          {% csrf_token %}<button class="btn small" {% if campaign.is_busy %}disabled{% endif %}>New AI plan &amp; re-render</button>
+        </form>
+      </div>
+      {% endif %}{% endwith %}
     </div>
 
     <div>

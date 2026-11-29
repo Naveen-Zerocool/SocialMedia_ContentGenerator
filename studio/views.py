@@ -133,6 +133,9 @@ def output_action(request, pk, action):
     elif action == "rerender":
         tasks.queue_output(output, media=True, text=False)
         messages.info(request, f"Re-rendering {output.target}…")
+    elif action == "replan":
+        tasks.queue_output(output, media=True, text=False, replan=True)
+        messages.info(request, f"Making a new viral plan for {output.target} and re-rendering…")
     elif action == "toggle-posted":
         publisher = get_publisher(output.target.platform)
         if output.posted:

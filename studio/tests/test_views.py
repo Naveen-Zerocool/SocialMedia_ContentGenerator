@@ -117,6 +117,26 @@ class CampaignDetailTests(ViewTestBase):
             text.assert_called_once_with(out.pk)
         self.assertEqual(self.client.post(f"{base}/explode/").status_code, 404)
 
+    def test_strategy_card_and_replan(self):
+        from unittest import mock
+
+        self.generate()
+        out = self.campaign.day_posts.get(day_number=1).outputs.get(target__platform="x")
+        resp = self.client.get(f"/campaigns/{self.campaign.pk}/day/1/")
+        self.assertContains(resp, "Viral strategy")
+        self.assertContains(resp, "No API key: using default pacing")
+        self.assertContains(resp, "Best time to post")
+        out.plan = {**out.plan, "source": "ai", "hook_text": "You won't believe the colours", "note": "",
+                    "thumbnail_text": "WOW"}
+        out.save()
+        resp = self.client.get(f"/campaigns/{self.campaign.pk}/day/1/")
+        self.assertContains(resp, "AI plan")
+        self.assertContains(resp, "You won&#x27;t believe the colours")
+        self.assertContains(resp, "Download thumbnail")
+        with mock.patch("studio.tasks.replan_output.delay") as replan, self.captureOnCommitCallbacks(execute=True):
+            self.client.post(f"/outputs/{out.pk}/action/replan/")
+        replan.assert_called_once_with(out.pk)
+
     def test_campaign_actions(self):
         from unittest import mock
 

@@ -131,6 +131,16 @@ def produce_target(self, output_ids: list[int], start: int = 0, replan: bool = T
     generate_texts.delay(output_ids)
 
 
+@shared_task(bind=True, max_retries=5)
+def replan_output(self, output_id: int) -> None:
+    """Make a fresh viral plan for one output, then re-render it."""
+    try:
+        _make_plan(output_id, replan=True, allow_retry=self.request.retries < self.max_retries)
+    except claude.ClaudeRetryable as exc:
+        raise self.retry(exc=exc, countdown=min(30 * 2**self.request.retries, 600))
+    render_output.delay(output_id)
+
+
 def _make_plan(output_id: int, replan: bool = True, allow_retry: bool = False) -> None:
     output = PlatformOutput.objects.select_related("target", "day_post__campaign").get(pk=output_id)
     if output.plan and not replan:
@@ -220,8 +230,8 @@ def update_campaign_status(campaign_id: int) -> None:
     _set_campaign(campaign_id, Campaign.DONE, " ".join(parts))
 
 
-def queue_output(output: PlatformOutput, media: bool = True, text: bool = True) -> None:
-    """Re-render one output's media and/or rewrite its text in the background."""
+def queue_output(output: PlatformOutput, media: bool = True, text: bool = True, replan: bool = False) -> None:
+    """Re-render one output's media (optionally with a new viral plan) and/or rewrite its text."""
     fields = {}
     if media:
         fields.update(media_status=PlatformOutput.PENDING, media_error="")
@@ -229,7 +239,9 @@ def queue_output(output: PlatformOutput, media: bool = True, text: bool = True) 
         fields.update(text_status=PlatformOutput.PENDING, text_error="")
     PlatformOutput.objects.filter(pk=output.pk).update(**fields)
     _set_campaign(output.day_post.campaign_id, Campaign.RENDERING, "Updating day %d…" % output.day_post.day_number)
-    if media:
+    if media and replan:
+        transaction.on_commit(lambda: replan_output.delay(output.pk))
+    elif media:
         transaction.on_commit(lambda: render_output.delay(output.pk))
     if text:
         transaction.on_commit(lambda: generate_text.delay(output.pk))
