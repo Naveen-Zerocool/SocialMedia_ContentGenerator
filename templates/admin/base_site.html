@@ -1,0 +1,34 @@
+{% extends "admin/base.html" %}
+{% load static %}
+{# Gives the Django admin the same header, navigation and look as the rest of Content Studio. #}
+
+{% block title %}{% if subtitle %}{{ subtitle }} · {% endif %}{{ title }} · Content Studio{% endblock %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'studio/tokens.css' %}">
+  <link rel="stylesheet" href="{% static 'studio/admin.css' %}">
+{% endblock %}
+
+{% block branding %}
+<div id="site-name">
+  <a class="brand" href="{% if user.is_authenticated %}{% url 'studio:home' %}{% else %}{% url 'admin:index' %}{% endif %}">Content Studio</a>
+  {% if user.is_authenticated %}<span class="admin-badge">Admin</span>{% endif %}
+</div>
+{% endblock %}
+
+{% block welcome-msg %}{% endblock %}
+
+{% block userlinks %}
+  <nav class="app-nav" aria-label="Main">
+    <a href="{% url 'studio:home' %}">Campaigns</a>
+    <a href="{% url 'admin:index' %}" aria-current="page">Admin</a>
+    {% if user.has_usable_password %}<a href="{% url 'admin:password_change' %}">Change password</a>{% endif %}
+    <form id="logout-form" method="post" action="{% url 'admin:logout' %}">
+      {% csrf_token %}
+      <button type="submit">Sign out</button>
+    </form>
+  </nav>
+{% endblock %}
+
+{% block nav-global %}{% endblock %}

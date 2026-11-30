@@ -7,7 +7,7 @@ from django.contrib.auth.decorators import login_required
 from django.urls import include, path, re_path
 from django.views.static import serve
 
-admin.site.site_header = "Content Studio Admin"
+admin.site.site_header = "Content Studio"
 admin.site.site_title = "Content Studio"
 admin.site.index_title = "Manage assets and campaigns"
 
