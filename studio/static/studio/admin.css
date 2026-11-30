@@ -73,7 +73,7 @@ code, pre { font-family: var(--font-mono); }
   background: var(--card); color: var(--fg); border-bottom: 1px solid var(--line);
   padding: 12px 20px; min-height: 0; position: sticky; top: 0; z-index: 10; gap: 12px;
   display: flex; flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: center;
-  text-align: left;
+  text-align: left; flex-shrink: 0; /* #container is a flex column; don't let the header collapse */
 }
 #branding { display: flex; align-items: center; }
 #site-name { margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px; }
@@ -97,10 +97,10 @@ code, pre { font-family: var(--font-mono); }
 #header .app-nav a:hover, #user-tools #logout-form button:hover { color: var(--accent-hover); }
 
 /* ---- 4. Breadcrumbs and page layout --------------------------------------------------- */
-div.breadcrumbs {
+.breadcrumbs, div.breadcrumbs {
   background: transparent; color: var(--muted); padding: 14px 24px 0; font-size: 13px; border: 0;
 }
-div.breadcrumbs a { color: var(--accent); }
+.breadcrumbs a, div.breadcrumbs a { color: var(--accent); }
 #content { padding: 16px 24px 48px; max-width: 1240px; }
 /* Let the content column shrink so wide tables scroll inside their card, not the page. */
 .main > .content, .main > #content-start { min-width: 0; flex: 1 1 auto; }
@@ -347,9 +347,15 @@ body.login { background: var(--bg); }
   #user-tools { width: auto; }
   .app-nav { gap: 12px; font-size: 14px; }
   #content { padding: 12px 16px 40px; }
-  div.breadcrumbs { padding: 10px 16px 0; }
+  .breadcrumbs, div.breadcrumbs { padding: 10px 16px 0; }
   ul.messagelist { padding: 10px 16px 0; }
   .object-tools { margin-top: 0; float: none; }
   .vTextField, textarea.vLargeTextField { width: 100%; }
   .submit-row { justify-content: stretch; }
+  fieldset.module .form-row, .module .form-row { padding: 12px 16px; box-sizing: border-box; width: 100%; }
+  .aligned .form-row .flex-container, .aligned .form-row > div { width: auto; max-width: 100%; margin-left: 0; }
+  .form-row input:not([type=checkbox]):not([type=radio]), .form-row textarea, .form-row select { max-width: 100%; box-sizing: border-box; }
+  .aligned .form-row input.vTextField, .aligned .form-row textarea { width: 100%; }
+  nav > .breadcrumbs, ol.breadcrumbs { padding: 10px 16px 0; }
+  #id_target_choices { grid-template-columns: 1fr 1fr; }
 }
