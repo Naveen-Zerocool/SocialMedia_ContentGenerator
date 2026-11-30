@@ -1,0 +1,29 @@
+/* Design tokens shared by the app (studio.css) and the restyled Django admin (admin.css).
+   Light by default, dark when the system prefers it. The admin can also force a theme with
+   html[data-theme="light"|"dark"]; those rules win over the system preference. */
+:root {
+  --bg: #f5f6f8; --fg: #1b2130; --muted: #667085; --card: #fff; --line: #e3e6ec; --input-bg: #fff;
+  --accent: #3b5bdb; --accent-hover: #2f4bc0; --accent-soft: #edf2ff; --on-accent: #fff;
+  --ok: #2b8a3e; --ok-soft: #ebfbee; --warn: #b35c00; --warn-soft: #fff4e6;
+  --bad: #c92a2a; --bad-soft: #fff5f5; --busy: #1971c2; --busy-soft: #e7f5ff;
+  --radius: 10px; --radius-sm: 6px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12151c; --fg: #e6e8ee; --muted: #98a2b3; --card: #1b1f29; --line: #2c3240; --input-bg: #151922;
+    --accent: #748ffc; --accent-hover: #91a7ff; --accent-soft: #232a45; --on-accent: #0f1320;
+    --ok: #69db7c; --ok-soft: #1c2e22; --warn: #ffa94d; --warn-soft: #33261a;
+    --bad: #ff8787; --bad-soft: #3a2020; --busy: #74c0fc; --busy-soft: #1b2b3a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12151c; --fg: #e6e8ee; --muted: #98a2b3; --card: #1b1f29; --line: #2c3240; --input-bg: #151922;
+  --accent: #748ffc; --accent-hover: #91a7ff; --accent-soft: #232a45; --on-accent: #0f1320;
+  --ok: #69db7c; --ok-soft: #1c2e22; --warn: #ffa94d; --warn-soft: #33261a;
+  --bad: #ff8787; --bad-soft: #3a2020; --busy: #74c0fc; --busy-soft: #1b2b3a;
+  color-scheme: dark;
+}
