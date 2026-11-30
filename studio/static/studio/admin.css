@@ -1,1 +1,293 @@
-/* Content Studio theme for the Django admin. Filled in by the next commit. */
+/* Content Studio theme for the Django admin.
+   Maps Django's admin CSS variables to the shared tokens (tokens.css) and reshapes the
+   admin's header, cards, forms, buttons and tables to match the rest of the app. */
+
+/* ---- 1. Django admin variables -> app tokens (light, dark, forced themes) ---------- */
+:root,
+:root[data-theme="light"],
+:root[data-theme="dark"] {
+  /* (--accent is defined by both Django and tokens.css; tokens.css wins by specificity.) */
+  --primary: var(--accent);
+  --secondary: var(--accent);
+  --primary-fg: var(--on-accent);
+  --body-fg: var(--fg);
+  --body-bg: var(--bg);
+  --body-quiet-color: var(--muted);
+  --body-medium-color: var(--muted);
+  --body-loud-color: var(--fg);
+  --header-color: var(--fg);
+  --header-branding-color: var(--fg);
+  --header-bg: var(--card);
+  --header-link-color: var(--accent);
+  --breadcrumbs-fg: var(--muted);
+  --breadcrumbs-link-fg: var(--accent);
+  --breadcrumbs-bg: transparent;
+  --link-fg: var(--accent);
+  --link-hover-color: var(--accent-hover);
+  --link-selected-fg: var(--accent);
+  --hairline-color: var(--line);
+  --border-color: var(--line);
+  --error-fg: var(--bad);
+  --message-success-bg: var(--ok-soft);
+  --message-warning-bg: var(--warn-soft);
+  --message-error-bg: var(--bad-soft);
+  --message-info-bg: var(--busy-soft);
+  --message-debug-bg: var(--line);
+  --darkened-bg: var(--bg);
+  --selected-bg: var(--accent-soft);
+  --selected-row: var(--accent-soft);
+  --button-fg: var(--on-accent);
+  --button-bg: var(--accent);
+  --button-hover-bg: var(--accent-hover);
+  --default-button-bg: var(--accent);
+  --default-button-hover-bg: var(--accent-hover);
+  --close-button-bg: var(--muted);
+  --close-button-hover-bg: var(--fg);
+  --delete-button-bg: var(--bad);
+  --delete-button-hover-bg: #a51d1d;
+  --object-tools-fg: var(--fg);
+  --object-tools-bg: var(--card);
+  --object-tools-hover-bg: var(--accent-soft);
+  --font-family-primary: var(--font);
+  --font-family-monospace: var(--font-mono);
+}
+/* Django defines dark values on :root inside a media query; ours must win there too. */
+@media (prefers-color-scheme: dark) {
+  :root { --header-bg: var(--card); --breadcrumbs-bg: transparent; --darkened-bg: var(--bg); }
+}
+
+/* ---- 2. Base ------------------------------------------------------------------------- */
+html, body { background: var(--bg); color: var(--fg); }
+body { font: 15px/1.5 var(--font); }
+#container { min-width: 0; }
+a:link, a:visited { color: var(--accent); }
+a:hover, a:focus { color: var(--accent-hover); }
+h1, h2, h3 { color: var(--fg); }
+#content h1 { font-size: 24px; font-weight: 700; margin: 0 0 16px; }
+.help, p.help, div.help, form .help { color: var(--muted); font-size: 12.5px; }
+code, pre { font-family: var(--font-mono); }
+.theme-toggle { display: none !important; } /* follow the system, like the rest of the app */
+
+/* ---- 3. Header: same as the app's top bar --------------------------------------------- */
+#container > #header, #header {
+  background: var(--card); color: var(--fg); border-bottom: 1px solid var(--line);
+  padding: 12px 20px; min-height: 0; position: sticky; top: 0; z-index: 10; gap: 12px;
+  display: flex; flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: center;
+  text-align: left;
+}
+#branding { display: flex; align-items: center; }
+#site-name { margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+#site-name a.brand, #site-name a.brand:link, #site-name a.brand:visited {
+  color: var(--fg); font-weight: 700; text-decoration: none; font-size: 15px;
+}
+.admin-badge {
+  font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em;
+  padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent);
+}
+#user-tools { padding: 0; margin: 0; font-size: 15px; text-transform: none; letter-spacing: 0; }
+.app-nav { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+#header .app-nav a, #header .app-nav a:link, #header .app-nav a:visited,
+#user-tools #logout-form button {
+  color: var(--accent); text-decoration: underline; text-underline-offset: 2px;
+  border: 0; font: inherit; background: none; padding: 0; cursor: pointer;
+  text-transform: none; letter-spacing: 0; font-size: 15px;
+}
+#user-tools #logout-form { display: inline; margin: 0; }
+#header .app-nav a[aria-current="page"] { color: var(--fg); text-decoration: none; font-weight: 600; }
+#header .app-nav a:hover, #user-tools #logout-form button:hover { color: var(--accent-hover); }
+
+/* ---- 4. Breadcrumbs and page layout --------------------------------------------------- */
+div.breadcrumbs {
+  background: transparent; color: var(--muted); padding: 14px 24px 0; font-size: 13px; border: 0;
+}
+div.breadcrumbs a { color: var(--accent); }
+#content { padding: 16px 24px 48px; max-width: 1240px; }
+/* Let the content column shrink so wide tables scroll inside their card, not the page. */
+.main > .content, .main > #content-start { min-width: 0; flex: 1 1 auto; }
+.main.shifted > #nav-sidebar + .content, .main > #nav-sidebar + .content { max-width: none; }
+
+/* ---- 5. Cards: modules, fieldsets, inlines, changelist --------------------------------- */
+.module, fieldset.module, .inline-group, #changelist .changelist-form-container, .dashboard .module {
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  overflow: hidden; margin-bottom: 18px;
+}
+.module h2, .module caption, .inline-group h2, fieldset.module h2, .module > summary h2 {
+  background: transparent; color: var(--fg); font-size: 15px; font-weight: 700;
+  text-transform: none; letter-spacing: 0; padding: 12px 16px; border-bottom: 1px solid var(--line);
+}
+.module h2 a, .module caption a { color: var(--fg); }
+fieldset.module .description { color: var(--muted); padding: 0 16px; }
+.form-row { border-bottom: 1px solid var(--line); padding: 12px 16px; }
+.form-row:last-child { border-bottom: 0; }
+.aligned label, .aligned .flex-container > label { color: var(--fg); font-weight: 600; font-size: 13.5px; }
+.required label, label.required { color: var(--fg); }
+.collapse summary { color: var(--accent); }
+
+.module table, .module tbody, .module tr, .module td, .module th { background: transparent; }
+.module tr:last-child td, .module tr:last-child th { border-bottom: 0; }
+
+/* Dashboard (admin home) */
+.dashboard .module table { width: 100%; }
+.dashboard .module th { padding: 10px 16px; }
+.dashboard .module td { padding: 10px 16px; }
+#content-related .module { border-radius: var(--radius); }
+#recent-actions-module h2, #recent-actions-module h3 { padding-left: 16px; }
+
+/* ---- 6. Form controls ----------------------------------------------------------------- */
+input[type=text], input[type=password], input[type=email], input[type=url], input[type=number],
+input[type=tel], input[type=search], input[type=date], input[type=time], input[type=datetime-local],
+textarea, select, .vTextField {
+  background: var(--input-bg); color: var(--fg); border: 1px solid var(--line);
+  border-radius: var(--radius-sm); padding: 7px 10px; font: inherit; font-size: 14px; max-width: 100%;
+}
+select { padding: 6px 8px; height: auto; }
+input:focus, textarea:focus, select:focus {
+  outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft);
+}
+input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
+.vTextField, textarea.vLargeTextField { width: min(560px, 100%); }
+textarea { min-height: 90px; }
+.errornote, ul.errorlist li {
+  background: var(--bad-soft); color: var(--bad); border: 1px solid var(--bad); border-radius: var(--radius-sm);
+}
+.errors input, .errors select, .errors textarea { border-color: var(--bad); }
+
+/* ---- 7. Buttons ------------------------------------------------------------------------ */
+.button, input[type=submit], input[type=button], .submit-row input, a.button, button.button {
+  background: var(--card); color: var(--fg); border: 1px solid var(--line);
+  border-radius: var(--radius-sm); padding: 8px 16px; font: inherit; font-size: 14px;
+  font-weight: 500; cursor: pointer; line-height: 1.3; height: auto; text-transform: none;
+}
+.button:hover, input[type=submit]:hover, input[type=button]:hover, .submit-row input:hover {
+  border-color: var(--accent); background: var(--card); color: var(--fg);
+}
+.button.default, input[type=submit].default, .submit-row input.default {
+  background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600;
+}
+.button.default:hover, input[type=submit].default:hover, .submit-row input.default:hover {
+  background: var(--accent-hover); border-color: var(--accent-hover); color: var(--on-accent);
+}
+.submit-row {
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 12px 16px; margin: 18px 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+}
+.submit-row a.deletelink, .submit-row a.deletelink:link, .submit-row a.deletelink:visited {
+  background: transparent; color: var(--bad); border: 1px solid var(--bad);
+  border-radius: var(--radius-sm); padding: 8px 14px; height: auto; line-height: 1.3; margin-left: auto;
+}
+.submit-row a.deletelink:hover { background: var(--bad-soft); color: var(--bad); }
+.submit-row a.closelink { border-radius: var(--radius-sm); }
+
+/* Object tools (top-right buttons like "Add" / "Bulk upload") */
+#titles-and-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 8px; }
+#titles-and-tools h1 { margin: 0; }
+.object-tools { margin: 0; float: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; }
+.object-tools li { margin: 0; }
+.object-tools a:link, .object-tools a:visited {
+  background: var(--card); color: var(--fg); border: 1px solid var(--line);
+  border-radius: var(--radius-sm); padding: 7px 14px; font-size: 13.5px; font-weight: 500;
+  text-transform: none; letter-spacing: 0;
+}
+.object-tools a:hover, .object-tools a:focus { background: var(--card); border-color: var(--accent); color: var(--fg); }
+.object-tools a.addlink, .object-tools a.addlink:link, .object-tools a.addlink:visited {
+  background: var(--accent); border-color: var(--accent); color: var(--on-accent); padding-left: 14px;
+  background-image: none;
+}
+.object-tools a.addlink:hover { background: var(--accent-hover); color: var(--on-accent); }
+
+/* ---- 8. Tables / changelist ------------------------------------------------------------ */
+table { border-color: var(--line); }
+thead th, tfoot td, thead th a:link, thead th a:visited {
+  background: var(--bg); color: var(--muted); font-size: 12px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: .03em; border-bottom: 1px solid var(--line);
+}
+td, th { border-bottom: 1px solid var(--line); vertical-align: middle; }
+tr:nth-child(even) td, .row2 td { background: transparent; }
+#changelist table thead th.sorted { background: var(--accent-soft); }
+#result_list tbody tr:hover td { background: var(--bg); }
+#changelist .toplinks, #changelist .actions { border-color: var(--line); }
+#changelist .results { overflow-x: auto; }
+#changelist #toolbar { background: var(--card); border: 0; border-bottom: 1px solid var(--line); padding: 10px 12px; }
+#changelist .actions { background: var(--bg); padding: 10px 12px; color: var(--muted); }
+#changelist .paginator { background: var(--card); color: var(--muted); border-top: 1px solid var(--line); padding: 10px 12px; }
+.paginator a:link, .paginator a:visited { background: var(--accent); color: var(--on-accent); border-radius: var(--radius-sm); }
+.paginator .this-page { color: var(--fg); }
+
+/* Filter sidebar */
+#changelist-filter {
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
+}
+#changelist-filter h2 { background: transparent; color: var(--fg); text-transform: none; border-bottom: 1px solid var(--line); font-size: 15px; }
+#changelist-filter h3, #changelist-filter details summary { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+#changelist-filter li.selected a { color: var(--accent); font-weight: 600; }
+#changelist-filter a { color: var(--fg); }
+
+/* ---- 9. Left navigation sidebar -------------------------------------------------------- */
+#nav-sidebar { background: var(--bg); border-right: 1px solid var(--line); }
+#nav-sidebar .module { border-radius: var(--radius); }
+#nav-sidebar .current-app .section:link, #nav-sidebar .current-app .section:visited { color: var(--accent); font-weight: 700; }
+#nav-sidebar .current-model { background: var(--accent-soft); }
+#nav-filter { background: var(--input-bg); border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--fg); }
+.toggle-nav-sidebar { background: var(--bg); border-color: var(--line); color: var(--muted); }
+.toggle-nav-sidebar:hover, .toggle-nav-sidebar:focus { background: var(--accent-soft); }
+
+/* ---- 10. Messages ---------------------------------------------------------------------- */
+ul.messagelist li {
+  border-radius: var(--radius-sm); color: var(--fg); background-color: var(--busy-soft);
+  margin: 0 0 8px; padding: 10px 14px 10px 40px; font-size: 14px; background-position: 14px center;
+}
+ul.messagelist li.success { background-color: var(--ok-soft); }
+ul.messagelist li.warning { background-color: var(--warn-soft); }
+ul.messagelist li.error { background-color: var(--bad-soft); }
+ul.messagelist { padding: 12px 24px 0; }
+
+/* ---- 11. Inlines and multi-selects ------------------------------------------------------ */
+.inline-group .tabular tr.has_original td { padding-top: 10px; }
+.inline-group .tabular td.original p { color: var(--muted); }
+.inline-group div.add-row, .inline-group .tabular tr.add-row td { background: var(--bg); border-color: var(--line); }
+.selector .selector-available h2, .selector .selector-chosen h2 {
+  background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
+.selector .selector-chosen h2 { background: var(--accent-soft); }
+.selector select { border-radius: 0 0 var(--radius-sm) var(--radius-sm); background: var(--input-bg); color: var(--fg); }
+.selector-filter { border-color: var(--line); background: var(--card); }
+.calendarbox, .clockbox { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+
+/* Status values (shown as plain text by the admin) */
+.field-status, .field-media_status, .field-text_status { font-weight: 600; }
+
+/* ---- 12. Login page: same card as the app's sign-in ------------------------------------- */
+body.login { background: var(--bg); }
+.login #container {
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  max-width: 380px; width: calc(100% - 32px); margin: 60px auto; overflow: hidden;
+}
+.login #header { position: static; padding: 18px 20px; justify-content: flex-start; }
+.login #content { padding: 16px 20px 20px; }
+.login .form-row { padding: 0 0 12px; border: 0; }
+.login .form-row label { display: block; margin-bottom: 4px; font-weight: 600; }
+.login .form-row input { width: 100%; }
+.login .submit-row { border: 0; padding: 0; margin: 8px 0 0; background: none; }
+.login .submit-row input, .login .submit-row input:hover {
+  width: 100%; background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600;
+}
+.login .submit-row input:hover { background: var(--accent-hover); }
+.login #site-name { font-size: 20px; }
+.login #site-name a.brand { font-size: 20px; }
+
+/* ---- 13. Small screens ----------------------------------------------------------------- */
+@media (max-width: 1024px) {
+  #container > #header, #header { flex-direction: row; align-items: center; }
+  #user-tools { text-align: left; margin: 0; }
+}
+@media (max-width: 767px) {
+  #container > #header, #header { padding: 10px 16px; }
+  #user-tools { width: auto; }
+  .app-nav { gap: 12px; font-size: 14px; }
+  #content { padding: 12px 16px 40px; }
+  div.breadcrumbs { padding: 10px 16px 0; }
+  ul.messagelist { padding: 10px 16px 0; }
+  .object-tools { margin-top: 0; float: none; }
+  .vTextField, textarea.vLargeTextField { width: 100%; }
+  .submit-row { justify-content: stretch; }
+}
