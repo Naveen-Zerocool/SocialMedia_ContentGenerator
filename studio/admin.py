@@ -144,6 +144,12 @@ class CampaignAdmin(admin.ModelAdmin):
 
     actions = ["generate_content", "render_existing_plan", "retry_failed_outputs"]
 
+    def get_fieldsets(self, request, obj=None):
+        fieldsets = super().get_fieldsets(request, obj)
+        if obj is None:  # a new campaign has no status yet
+            fieldsets = [fs for fs in fieldsets if fs[0] != "Status"]
+        return fieldsets
+
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
         form.save_targets(form.instance)
@@ -191,8 +197,15 @@ class CampaignAdmin(admin.ModelAdmin):
 class DayPostImageInline(admin.TabularInline):
     model = DayPostImage
     extra = 0
-    fields = ("position", "image", "caption")
+    fields = ("position", "preview", "image", "caption")
+    readonly_fields = ("preview",)
     autocomplete_fields = ("image",)
+
+    @admin.display(description="Preview")
+    def preview(self, obj):
+        if not obj or not obj.image_id or not obj.image.image:
+            return "-"
+        return format_html('<img class="inline-preview" src="{}" alt="" loading="lazy">', obj.image.image.url)
 
 
 @admin.register(DayPost)

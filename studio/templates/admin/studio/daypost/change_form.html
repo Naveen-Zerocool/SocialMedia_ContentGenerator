@@ -1,0 +1,12 @@
+{% extends "admin/change_form.html" %}
+
+{% block form_top %}
+{% if original %}
+<a class="back-link" href="{% url 'studio:day_detail' original.campaign_id original.day_number %}">← Back to day {{ original.day_number }}</a>
+<p class="page-intro">
+  Change the caption drawn on each image (or swap images), save, then use <strong>Re-render</strong>
+  on the day or campaign page to update the videos and images.
+</p>
+{% endif %}
+{{ block.super }}
+{% endblock %}

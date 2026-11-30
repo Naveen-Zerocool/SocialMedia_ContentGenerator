@@ -1,5 +1,6 @@
 {% extends "admin/base_site.html" %}
 {% load i18n admin_urls %}
+{% block bodyclass %}{{ block.super }} app-{{ opts.app_label }} model-{{ opts.model_name }} bulk-upload{% endblock %}
 {% block breadcrumbs %}
 <div class="breadcrumbs">
   <a href="{% url 'admin:index' %}">{% translate 'Home' %}</a> &rsaquo;
@@ -8,26 +9,53 @@
   {{ title }}
 </div>
 {% endblock %}
+{% block content_title %}<h1>{{ title }}</h1>{% endblock %}
 {% block content %}
 <div id="content-main">
-  <p>Accepted types: {{ accepted }}. ZIP files are unpacked automatically.</p>
-  <form method="post" enctype="multipart/form-data">
-    {% csrf_token %}
-    <fieldset class="module aligned">
-      {% for field in form %}
-      <div class="form-row">
-        {{ field.errors }}
-        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-        {{ field }}
-        <div class="help">{{ field.help_text }}</div>
-      </div>
-      {% endfor %}
-    </fieldset>
-    <div class="submit-row"><input type="submit" class="default" value="Upload"></div>
-  </form>
+  <p class="page-intro">Add many files at once, or ZIP archives (folders inside are fine). Unsupported files are skipped and listed below.</p>
+
   {% if skipped %}
-  <h2>Skipped files</h2>
-  <ul>{% for item in skipped %}<li><code>{{ item.0 }}</code>: {{ item.1 }}</li>{% endfor %}</ul>
+  <div class="card-section warning">
+    <h2>{{ skipped|length }} file{{ skipped|length|pluralize }} skipped</h2>
+    <ul>{% for item in skipped %}<li><code>{{ item.0 }}</code>: {{ item.1 }}</li>{% endfor %}</ul>
+  </div>
   {% endif %}
+
+  <form method="post" enctype="multipart/form-data" class="card-section">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <label class="dropzone" for="{{ form.files.id_for_label }}">
+      <p class="dz-title">Drop files here or click to choose</p>
+      <p class="dz-types">Accepted: {{ accepted }}</p>
+      {{ form.files }}
+      <div class="dz-files" aria-live="polite"></div>
+    </label>
+    {{ form.files.errors }}
+    <div class="field-stack">
+      <label for="{{ form.batch.id_for_label }}">{{ form.batch.label }}</label>
+      {{ form.batch }}
+      <div class="help">{{ form.batch.help_text }}</div>
+    </div>
+    <div class="submit-row" style="border:0;padding:0;margin:16px 0 0;background:none">
+      <input type="submit" class="default" value="Upload">
+      <a class="button" href="{% url opts|admin_urlname:'changelist' %}">Cancel</a>
+    </div>
+  </form>
 </div>
+<script>
+  // Highlight the drop zone while dragging and show how many files were chosen.
+  (function () {
+    const zone = document.querySelector(".dropzone");
+    const input = zone.querySelector("input[type=file]");
+    const info = zone.querySelector(".dz-files");
+    ["dragenter", "dragover"].forEach((e) => zone.addEventListener(e, () => zone.classList.add("dragover")));
+    ["dragleave", "drop"].forEach((e) => zone.addEventListener(e, () => zone.classList.remove("dragover")));
+    zone.addEventListener("drop", (ev) => { ev.preventDefault(); input.files = ev.dataTransfer.files; input.dispatchEvent(new Event("change")); });
+    zone.addEventListener("dragover", (ev) => ev.preventDefault());
+    input.addEventListener("change", () => {
+      const n = input.files.length;
+      info.textContent = n ? n + " file" + (n === 1 ? "" : "s") + " selected" : "";
+    });
+  })();
+</script>
 {% endblock %}

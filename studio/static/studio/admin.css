@@ -163,6 +163,7 @@ textarea { min-height: 90px; }
 }
 .button.default, input[type=submit].default, .submit-row input.default {
   background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600;
+  text-transform: none; letter-spacing: 0;
 }
 .button.default:hover, input[type=submit].default:hover, .submit-row input.default:hover {
   background: var(--accent-hover); border-color: var(--accent-hover); color: var(--on-accent);
@@ -248,7 +249,9 @@ ul.messagelist { padding: 12px 24px 0; }
 .selector .selector-available h2, .selector .selector-chosen h2 {
   background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: var(--radius-sm) var(--radius-sm) 0 0;
 }
-.selector .selector-chosen h2 { background: var(--accent-soft); }
+.selector .selector-chosen h2, .selector-chosen-title { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-soft); }
+.selector-chosen-title label, .selector-available-title label { color: inherit; }
+.selector-chooseall, .selector-clearall { border-radius: var(--radius-sm); }
 .selector select { border-radius: 0 0 var(--radius-sm) var(--radius-sm); background: var(--input-bg); color: var(--fg); }
 .selector-filter { border-color: var(--line); background: var(--card); }
 .calendarbox, .clockbox { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
@@ -275,7 +278,66 @@ body.login { background: var(--bg); }
 .login #site-name { font-size: 20px; }
 .login #site-name a.brand { font-size: 20px; }
 
-/* ---- 13. Small screens ----------------------------------------------------------------- */
+/* ---- 13. Screens the app links to --------------------------------------------------------- */
+.page-intro { color: var(--muted); margin: -8px 0 16px; max-width: 760px; }
+
+/* Campaign form: platform/format checkboxes as selectable tiles */
+#id_target_choices {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px;
+  margin: 8px 0 4px; max-width: 900px;
+}
+#id_target_choices > div { margin: 0; }
+#id_target_choices label {
+  display: flex; align-items: center; gap: 8px; width: auto; float: none; margin: 0; padding: 9px 12px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--input-bg);
+  font-weight: 500; font-size: 13.5px; cursor: pointer; color: var(--fg);
+}
+#id_target_choices label:hover { border-color: var(--accent); }
+#id_target_choices label:has(input:checked) {
+  border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600;
+}
+.field-target_choices > div, .field-target_choices .flex-container { display: block; }
+.aligned .field-target_choices legend {
+  float: none; display: block; width: auto; padding: 0; margin-bottom: 4px;
+  color: var(--fg); font-weight: 600; font-size: 13.5px;
+}
+.aligned .field-target_choices .help, .aligned .field-target_choices div.help { margin-left: 0; padding-left: 0; }
+.field-topic textarea { width: min(720px, 100%); }
+.generate-row { background: var(--accent-soft); border-color: var(--accent); }
+.generate-row .help { margin: 0; }
+/* On the campaign form, "Save and generate content" is the main action; plain Save is secondary. */
+.model-campaign .submit-row:not(.generate-row) input.default {
+  background: var(--card); border-color: var(--line); color: var(--fg); font-weight: 500;
+}
+.model-campaign .submit-row:not(.generate-row) input.default:hover { border-color: var(--accent); background: var(--card); color: var(--fg); }
+
+/* Bulk upload: drop zone */
+.dropzone {
+  display: block; cursor: pointer;
+  border: 2px dashed var(--line); border-radius: var(--radius); background: var(--bg);
+  padding: 28px 20px; text-align: center; transition: border-color .15s, background .15s;
+}
+.dropzone:hover, .dropzone.dragover { border-color: var(--accent); background: var(--accent-soft); }
+.dropzone input[type=file] { display: block; margin: 12px auto 0; max-width: 100%; }
+.dropzone .dz-title { font-size: 16px; font-weight: 600; margin: 0; }
+.dropzone .dz-types { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+.dz-files { color: var(--fg); font-size: 13px; margin-top: 10px; }
+.card-section { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
+.card-section.warning { background: var(--warn-soft); border-color: var(--warn); }
+.card-section h2 { font-size: 15px; margin: 0 0 8px; }
+.field-stack { display: grid; gap: 6px; margin-top: 14px; max-width: 420px; }
+.field-stack label { font-weight: 600; font-size: 13.5px; }
+
+/* Day post: image previews in the captions inline, back link */
+.inline-preview { height: 72px; width: auto; border-radius: var(--radius-sm); display: block; }
+/* Hide the "Demo campaign - day 1 #0" object label that would overlap the first column. */
+.model-daypost .inline-group .tabular td.original p { display: none; }
+.model-daypost .inline-group .tabular tr.has_original td { padding-top: 10px; }
+.model-daypost .inline-group .tabular td.field-position input { width: 4em; }
+.inline-group .tabular td.field-caption input { width: 100%; min-width: 260px; }
+.back-link { display: inline-block; margin-bottom: 12px; font-size: 14px; }
+
+/* ---- 14. Small screens ----------------------------------------------------------------- */
 @media (max-width: 1024px) {
   #container > #header, #header { flex-direction: row; align-items: center; }
   #user-tools { text-align: left; margin: 0; }

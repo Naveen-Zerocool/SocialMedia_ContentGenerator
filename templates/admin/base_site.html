@@ -4,7 +4,9 @@
 
 {% block title %}{% if subtitle %}{{ subtitle }} · {% endif %}{{ title }} · Content Studio{% endblock %}
 
-{% block extrastyle %}
+{# The "responsive" block is the last thing in <head>, after every admin stylesheet (including #}
+{# widgets.css/forms.css that change forms add), so the theme wins over Django's equal rules. #}
+{% block responsive %}
   {{ block.super }}
   <link rel="stylesheet" href="{% static 'studio/tokens.css' %}">
   <link rel="stylesheet" href="{% static 'studio/admin.css' %}">

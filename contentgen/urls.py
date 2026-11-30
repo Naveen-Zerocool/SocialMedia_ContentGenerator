@@ -10,6 +10,8 @@ from django.views.static import serve
 admin.site.site_header = "Content Studio"
 admin.site.site_title = "Content Studio"
 admin.site.index_title = "Manage assets and campaigns"
+# Full-width pages like the rest of the app; breadcrumbs and the top bar handle navigation.
+admin.site.enable_nav_sidebar = False
 
 
 @login_required

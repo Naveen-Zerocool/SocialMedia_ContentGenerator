@@ -1,7 +1,17 @@
 {% extends "admin/change_form.html" %}
-{% block submit_buttons_bottom %}
+
+{% block form_top %}
+<p class="page-intro">
+  Describe your content, choose the platforms and how many days to plan, then click
+  <strong>Save and generate content</strong>. Leave <em>Seconds per image</em> empty to let the AI pick the pacing.
+</p>
 {{ block.super }}
-<div class="submit-row">
+{% endblock %}
+
+{% block submit_buttons_bottom %}
+<div class="submit-row generate-row">
   <input type="submit" value="Save and generate content" name="_save_and_generate" class="default">
+  <span class="help">Plans every day, renders the videos/images and writes the text in the background.</span>
 </div>
+{{ block.super }}
 {% endblock %}
