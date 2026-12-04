@@ -6,6 +6,7 @@
   <title>{% block title %}Content Studio{% endblock %} · Content Studio</title>
   <link rel="stylesheet" href="{% static 'studio/tokens.css' %}">
   <link rel="stylesheet" href="{% static 'studio/studio.css' %}">
+  <script src="{% static 'studio/timezone.js' %}"></script>
 </head>
 <body>
   <header class="topbar">
@@ -14,6 +15,7 @@
     <nav>
       <a href="{% url 'studio:home' %}">Campaigns</a>
       <a href="{% url 'admin:index' %}">Admin</a>
+      <a class="tz-link" href="{% url 'studio:timezone' %}?next={{ request.get_full_path|urlencode }}" title="Times are shown in this time zone. Click to change.">{{ current_timezone }}</a>
       <form method="post" action="{% url 'logout' %}" class="inline">{% csrf_token %}<button class="link">Sign out</button></form>
     </nav>
     {% endif %}

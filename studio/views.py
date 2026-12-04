@@ -3,9 +3,10 @@ from django.contrib.auth.decorators import login_required
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from . import actions, tasks
+from . import actions, tasks, timezones
 from .models import Campaign, PlatformOutput
 from .presenters import build_panel
 from .publishers.base import get_publisher
@@ -24,6 +25,28 @@ def home(request):
         for c in campaigns
     ]
     return render(request, "studio/home.html", {"rows": rows, "ai_configured": claude.is_configured()})
+
+
+def timezone_settings(request):
+    """Pick the time zone used to show times, or follow the browser's."""
+    next_url = request.POST.get("next") or request.GET.get("next") or "/"
+    if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+        next_url = "/"
+    if request.method == "POST":
+        mode = request.POST.get("mode", timezones.AUTO)
+        name = request.POST.get("browser_tz") if mode == timezones.AUTO else request.POST.get("tz")
+        if mode not in (timezones.AUTO, timezones.MANUAL) or not timezones.is_valid(name):
+            messages.error(request, "That time zone isn't recognised. Please pick one from the list.")
+            return redirect(f"{reverse('studio:timezone')}?next={next_url}")
+        response = redirect(next_url)
+        timezones.set_cookies(response, name, mode)
+        messages.success(request, f"Times are now shown in {name}.")
+        return response
+    return render(
+        request,
+        "studio/timezone.html",
+        {"timezones": timezones.all_timezones(), "next": next_url},
+    )
 
 
 @login_required

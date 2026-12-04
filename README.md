@@ -96,8 +96,13 @@ docker compose exec web python manage.py seed_demo --campaign
    - Optional: *let Claude search the web for trending keywords*. This is slower and costs more.
 4. Click **Save and generate content**. The campaign page shows live progress, plus when
    generation **started**, when it **finished** and the **time taken** (also on the campaign
-   list and in the admin). Times use `TIME_ZONE` from `.env` (default UTC, e.g. `Asia/Kolkata`).
-   "Re-render" and "Retry failed" start a new timing run; re-rendering a single output doesn't.
+   list and in the admin). "Re-render" and "Retry failed" start a new timing run;
+   re-rendering a single output doesn't.
+
+   **Time zone:** all times are shown in your **browser's time zone**, detected automatically.
+   To change it, click the time zone in the top bar (e.g. `Asia/Kolkata`) and pick another,
+   or go back to "Use my browser's time zone". The choice is saved in that browser.
+   `TIME_ZONE` in `.env` is only the fallback before the browser's zone is known.
 5. Open a **day**. Each platform has its own tab:
    - Watch the video / view the images, then **Download**.
    - Edit the text if you like (**Save changes**), then **Copy** single fields or

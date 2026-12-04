@@ -1,0 +1,45 @@
+{% extends "studio/base.html" %}
+{% block title %}Time zone{% endblock %}
+{% block content %}
+<div class="card narrow-wide">
+  <h1>Time zone</h1>
+  <p class="muted">Times on every page (when a campaign started and finished, when you posted) are shown in this time zone. It's saved in this browser.</p>
+  <p>Now showing times in <strong>{{ current_timezone }}</strong>{% if timezone_mode == "auto" %} (from your browser){% endif %} · current time there: <strong>{% now "M j, Y H:i T" %}</strong></p>
+
+  <form method="post" class="tz-form">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <input type="hidden" name="browser_tz" id="browser-tz" value="">
+    <label class="tz-option">
+      <input type="radio" name="mode" value="auto" {% if timezone_mode == "auto" %}checked{% endif %}>
+      Use my browser's time zone <span class="muted" id="browser-tz-label"></span>
+    </label>
+    <label class="tz-option">
+      <input type="radio" name="mode" value="manual" {% if timezone_mode == "manual" %}checked{% endif %}>
+      Choose a time zone:
+    </label>
+    <select name="tz" id="tz-select" aria-label="Time zone">
+      {% for name in timezones %}<option value="{{ name }}" {% if name == current_timezone %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+    <div class="actions" style="margin-top:14px">
+      <button type="submit" class="btn primary">Save</button>
+      <a class="btn" href="{{ next }}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
+{% block scripts %}{{ block.super }}
+<script>
+  (function () {
+    const tz = window.contentStudioBrowserTimezone;
+    if (tz) {
+      document.getElementById("browser-tz").value = tz;
+      document.getElementById("browser-tz-label").textContent = "(" + tz + ")";
+    }
+    // Picking from the list selects "Choose a time zone".
+    document.getElementById("tz-select").addEventListener("change", function () {
+      document.querySelector('input[name="mode"][value="manual"]').checked = true;
+    });
+  })();
+</script>
+{% endblock %}

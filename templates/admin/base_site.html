@@ -10,6 +10,7 @@
   {{ block.super }}
   <link rel="stylesheet" href="{% static 'studio/tokens.css' %}">
   <link rel="stylesheet" href="{% static 'studio/admin.css' %}">
+  <script src="{% static 'studio/timezone.js' %}"></script>
 {% endblock %}
 
 {% block branding %}
@@ -25,6 +26,7 @@
   <nav class="app-nav" aria-label="Main">
     <a href="{% url 'studio:home' %}">Campaigns</a>
     <a href="{% url 'admin:index' %}" aria-current="page">Admin</a>
+    <a class="tz-link" href="{% url 'studio:timezone' %}?next={{ request.get_full_path|urlencode }}" title="Times are shown in this time zone. Click to change.">{{ current_timezone }}</a>
     {% if user.has_usable_password %}<a href="{% url 'admin:password_change' %}">Change password</a>{% endif %}
     <form id="logout-form" method="post" action="{% url 'admin:logout' %}">
       {% csrf_token %}

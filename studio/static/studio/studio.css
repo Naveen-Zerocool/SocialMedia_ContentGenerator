@@ -84,3 +84,8 @@ form.inline { display: inline; }
 .run-time div { display: flex; gap: 6px; }
 .run-time dt { color: var(--muted); }
 .run-time dd { margin: 0; font-weight: 600; }
+.tz-link { font-size: 13px; color: var(--muted) !important; text-decoration: none !important; border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
+.tz-link:hover { border-color: var(--accent); color: var(--accent) !important; }
+.narrow-wide { max-width: 560px; margin: 24px auto; }
+.tz-form .tz-option { display: flex; gap: 8px; align-items: center; margin: 10px 0; }
+.tz-form select { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--input-bg, var(--card)); color: var(--fg); font: inherit; }

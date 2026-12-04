@@ -359,3 +359,10 @@ body.login { background: var(--bg); }
   nav > .breadcrumbs, ol.breadcrumbs { padding: 10px 16px 0; }
   #id_target_choices { grid-template-columns: 1fr 1fr; }
 }
+
+/* Time zone link in the header (same as the app's top bar) */
+#header .app-nav a.tz-link, #header .app-nav a.tz-link:link, #header .app-nav a.tz-link:visited {
+  font-size: 13px; color: var(--muted); text-decoration: none; border: 1px solid var(--line);
+  border-radius: 999px; padding: 2px 10px; white-space: nowrap;
+}
+#header .app-nav a.tz-link:hover { border-color: var(--accent); color: var(--accent); }
