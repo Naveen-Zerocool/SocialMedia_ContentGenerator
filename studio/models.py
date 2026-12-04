@@ -215,6 +215,10 @@ class Campaign(models.Model):
     )
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=DRAFT, editable=False)
     status_message = models.TextField(blank=True, editable=False)
+    plan_notes = models.TextField(
+        "Planning notes", blank=True, editable=False,
+        help_text="Remarks from planning, e.g. too few portrait images so square ones were added.",
+    )
     generation_started_at = models.DateTimeField(
         "Generation started", null=True, blank=True, editable=False,
         help_text="When the last full generation (or re-render / retry) of this campaign started.",

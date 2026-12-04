@@ -61,6 +61,7 @@ def generate_campaign(campaign_id: int) -> None:
     except planner.PlanningError as exc:
         _set_campaign(campaign_id, Campaign.FAILED, str(exc))
         return
+    Campaign.objects.filter(pk=campaign_id).update(plan_notes="\n".join(notes))
 
     if campaign.caption_mode == Campaign.CAPTION_AI:
         if claude.is_configured():

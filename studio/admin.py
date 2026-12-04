@@ -135,7 +135,7 @@ class CampaignAdmin(admin.ModelAdmin):
     list_filter = ("status", "language", "days")
     search_fields = ("name", "topic")
     readonly_fields = (
-        "status", "status_message", "generation_started_at", "generation_finished_at", "time_taken",
+        "status", "status_message", "plan_notes", "generation_started_at", "generation_finished_at", "time_taken",
         "created_at", "updated_at",
     )
     filter_horizontal = ("images",)
@@ -146,7 +146,7 @@ class CampaignAdmin(admin.ModelAdmin):
         ("Media", {"fields": ("image_fit", "images_per_post", "seconds_per_image", "music_mode", "caption_mode", "images")}),
         ("AI options", {"fields": ("use_viral_plan", "viral_overlays", "use_web_search_for_trends")}),
         ("Status", {"fields": (
-            "status", "status_message", "generation_started_at", "generation_finished_at", "time_taken",
+            "status", "status_message", "plan_notes", "generation_started_at", "generation_finished_at", "time_taken",
             "created_at", "updated_at",
         )}),
     )

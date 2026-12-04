@@ -34,6 +34,12 @@
   <div class="progress"><span id="progress-bar" style="width:{{ progress.percent }}%"></span></div>
   <div class="small" id="status-message">{{ campaign.status_message }}</div>
   {% include "studio/_run_time.html" %}
+  {% if campaign.plan_notes %}
+  <div class="notice small" style="margin-bottom:0">
+    <strong>Planning notes</strong>
+    <ul style="margin:4px 0 0;padding-left:18px">{% for line in campaign.plan_notes.splitlines %}<li>{{ line }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
 </div>
 
 {% if days %}

@@ -83,6 +83,25 @@ class BuildWithImageFitTests(TempMediaMixin, TestCase):
         self.assertTrue(any("Only 2 portrait image(s)" in n for n in notes))
         self.assertEqual(len(self.used(self.short)), 25)
 
+    def test_planning_notes_are_kept_and_shown(self):
+        from django.contrib.auth import get_user_model
+        from django.test import override_settings
+
+        from studio import tasks
+
+        ImageAsset.objects.filter(pk__in=self.portrait[2:]).update(is_active=False)
+        self.campaign.targets.exclude(pk=self.short.pk).delete()
+        self.campaign.days = 1
+        self.campaign.images_per_post = 3
+        self.campaign.save()
+        with override_settings(ANTHROPIC_API_KEY=""), self.captureOnCommitCallbacks(execute=True):
+            tasks.generate_campaign(self.campaign.pk)
+        self.campaign.refresh_from_db()
+        self.assertEqual(self.campaign.status, Campaign.DONE, self.campaign.status_message)
+        self.assertIn("Only 2 portrait image(s)", self.campaign.plan_notes)  # survives the final "Ready" message
+        self.client.force_login(get_user_model().objects.create_superuser("a", "a@example.com", "pw-12345-long"))
+        self.assertContains(self.client.get(f"/campaigns/{self.campaign.pk}/"), "Planning notes")
+
     def test_changed_setting_falls_back_to_existing_set(self):
         """If image shapes change after planning, outputs still find images until regenerated."""
         self.campaign.image_fit = Campaign.IMAGE_FIT_ANY
