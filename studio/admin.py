@@ -137,11 +137,12 @@ class CampaignAdmin(admin.ModelAdmin):
         ("About the content", {"fields": ("name", "topic", "target_audience", "tone", "language")}),
         ("Schedule", {"fields": ("days", "start_date")}),
         ("Where to post", {"fields": ("target_choices",)}),
-        ("Media", {"fields": ("images_per_post", "seconds_per_image", "music_mode", "caption_mode", "images")}),
+        ("Media", {"fields": ("image_fit", "images_per_post", "seconds_per_image", "music_mode", "caption_mode", "images")}),
         ("AI options", {"fields": ("use_viral_plan", "viral_overlays", "use_web_search_for_trends")}),
         ("Status", {"fields": ("status", "status_message", "created_at", "updated_at")}),
     )
 
+    radio_fields = {"image_fit": admin.VERTICAL}
     actions = ["generate_content", "render_existing_plan", "retry_failed_outputs"]
 
     def get_fieldsets(self, request, obj=None):
@@ -197,8 +198,9 @@ class CampaignAdmin(admin.ModelAdmin):
 class DayPostImageInline(admin.TabularInline):
     model = DayPostImage
     extra = 0
-    fields = ("position", "preview", "image", "caption")
+    fields = ("group", "position", "preview", "image", "caption")
     readonly_fields = ("preview",)
+    ordering = ("group", "position")
     autocomplete_fields = ("image",)
 
     @admin.display(description="Preview")

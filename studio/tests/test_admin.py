@@ -17,7 +17,7 @@ class CampaignAdminTests(TempMediaMixin, TestCase):
         data = {
             "name": "Kerala", "topic": "Backwaters", "target_audience": "", "tone": "calm",
             "language": "hi", "days": "7", "start_date": "2026-12-01", "images_per_post": "5",
-            "seconds_per_image": "", "music_mode": "generated", "caption_mode": "none",
+            "seconds_per_image": "", "music_mode": "generated", "caption_mode": "none", "image_fit": "match",
             "target_choices": targets,
         }
         url = f"/admin/studio/campaign/{pk}/change/" if pk else "/admin/studio/campaign/add/"
@@ -48,7 +48,7 @@ class CampaignAdminTests(TempMediaMixin, TestCase):
             data = {
                 "name": "Kerala", "topic": "Backwaters", "tone": "calm", "language": "en", "days": "10",
                 "start_date": "2026-12-01", "images_per_post": "5", "seconds_per_image": "4",
-                "music_mode": "none", "caption_mode": "none", "target_choices": ["x:long_video"],
+                "music_mode": "none", "caption_mode": "none", "image_fit": "any", "target_choices": ["x:long_video"],
                 "_save_and_generate": "1",
             }
             resp = self.client.post("/admin/studio/campaign/add/", data)

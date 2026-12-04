@@ -211,4 +211,6 @@ class CaptionTests(AITestBase):
         self.assertEqual(caps[0], "One two three four five six seven eight")
         self.assertEqual(caps[1], "Second")
         self.assertEqual(caps[2], "")
-        self.assertEqual(len(caps), DayPostImage.objects.filter(day_post=self.day).count())
+        # Captions are written per image set; this day has a vertical and a horizontal set.
+        self.assertEqual(len(caps), len(self.day.ordered_images()))
+        self.assertEqual(set(self.day.groups()), {DayPostImage.VERTICAL, DayPostImage.HORIZONTAL})

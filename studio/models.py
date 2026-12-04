@@ -161,6 +161,23 @@ class Campaign(models.Model):
     )
     music_mode = models.CharField(max_length=10, choices=MUSIC_CHOICES, default=MUSIC_GENERATED)
     caption_mode = models.CharField(max_length=10, choices=CAPTION_CHOICES, default=CAPTION_NONE)
+    IMAGE_FIT_MATCH = "match"
+    IMAGE_FIT_ANY = "any"
+    IMAGE_FIT_CHOICES = [
+        (IMAGE_FIT_MATCH, "Match image shape to the format (portrait for Shorts/Reels, landscape for 16:9 videos)"),
+        (IMAGE_FIT_ANY, "Use every image in every format (other shapes get a blurred background)"),
+    ]
+    image_fit = models.CharField(
+        "Image shapes",
+        max_length=8,
+        choices=IMAGE_FIT_CHOICES,
+        default=IMAGE_FIT_MATCH,
+        help_text=(
+            "Match: vertical formats get portrait images and 16:9 formats get landscape images, each with "
+            "its own rotation (square images fill in when there aren't enough). Every image: all formats "
+            "share one set of images per day."
+        ),
+    )
     use_viral_plan = models.BooleanField(
         "AI viral plan",
         default=True,
@@ -215,6 +232,12 @@ class Campaign(models.Model):
             "percent": int(round(100 * (done + failed) / steps)) if steps else 0,
             "posted": outputs.filter(posted=True).count(),
         }
+
+    def image_group_for(self, spec: platforms.FormatSpec) -> str:
+        """Which image set a format uses: one shared set, or vertical/horizontal sets."""
+        if self.image_fit == self.IMAGE_FIT_ANY:
+            return DayPostImage.ALL
+        return DayPostImage.VERTICAL if spec.aspect < 1 else DayPostImage.HORIZONTAL
 
     @property
     def auto_pacing(self) -> bool:
@@ -284,25 +307,54 @@ class DayPost(models.Model):
     def __str__(self):
         return f"{self.campaign} - day {self.day_number}"
 
-    def ordered_images(self):
-        return [link.image for link in self.image_links.select_related("image").order_by("position")]
+    def groups(self) -> list[str]:
+        """The image-set groups this day has (e.g. ['vertical', 'horizontal'])."""
+        return list(self.image_links.order_by("group").values_list("group", flat=True).distinct())
 
-    def captions(self) -> list[str]:
-        return [link.caption for link in self.image_links.order_by("position")]
+    def links(self, group: str | None = None):
+        """Image links of one group in order. Falls back to any group the day has when
+        ``group`` has none (e.g. the campaign's image-fit setting changed since planning)."""
+        qs = self.image_links.select_related("image").order_by("position")
+        if group is None:
+            groups = self.groups()
+            group = groups[0] if groups else DayPostImage.ALL
+        chosen = list(qs.filter(group=group))
+        if not chosen:
+            groups = self.groups()
+            if groups:
+                chosen = list(qs.filter(group=groups[0]))
+        return chosen
+
+    def ordered_images(self, group: str | None = None):
+        return [link.image for link in self.links(group)]
+
+    def captions(self, group: str | None = None) -> list[str]:
+        return [link.caption for link in self.links(group)]
 
 
 class DayPostImage(models.Model):
+    # Which outputs use this image set: every format, or only vertical / horizontal ones.
+    ALL = "all"
+    VERTICAL = "vertical"
+    HORIZONTAL = "horizontal"
+    GROUP_CHOICES = [
+        (ALL, "All formats"),
+        (VERTICAL, "Vertical formats (Shorts, Reels, 4:5 posts)"),
+        (HORIZONTAL, "Horizontal formats (16:9 videos, landscape images)"),
+    ]
+
     day_post = models.ForeignKey(DayPost, on_delete=models.CASCADE, related_name="image_links")
     image = models.ForeignKey(ImageAsset, on_delete=models.CASCADE)
+    group = models.CharField(max_length=12, choices=GROUP_CHOICES, default=ALL)
     position = models.PositiveSmallIntegerField()
     caption = models.CharField(max_length=200, blank=True, help_text="Text drawn on this image (optional).")
 
     class Meta:
-        ordering = ["position"]
-        unique_together = [("day_post", "position")]
+        ordering = ["group", "position"]
+        unique_together = [("day_post", "group", "position")]
 
     def __str__(self):
-        return f"{self.day_post} #{self.position}"
+        return f"{self.day_post} #{self.position} ({self.group})"
 
 
 def _output_upload_to(instance, filename):
@@ -366,6 +418,20 @@ class PlatformOutput(models.Model):
     @property
     def is_video(self) -> bool:
         return self.spec.is_video
+
+    @property
+    def image_group(self) -> str:
+        return self.day_post.campaign.image_group_for(self.spec)
+
+    def image_links(self):
+        """The day's images for this output's shape, in order."""
+        return self.day_post.links(self.image_group)
+
+    def images(self):
+        return [link.image for link in self.image_links()]
+
+    def captions(self) -> list[str]:
+        return [link.caption for link in self.image_links()]
 
     @property
     def status(self) -> str:

@@ -38,14 +38,14 @@ def generate_campaign(campaign_id: int) -> None:
     """Plan the days (and AI captions), then start rendering."""
     campaign = Campaign.objects.get(pk=campaign_id)
     _set_campaign(campaign_id, Campaign.PLANNING, "Choosing images and music for each day…")
+    notes: list[str] = []
     try:
         _delete_generated_music(campaign)
-        planner.build_day_posts(campaign)
+        planner.build_day_posts(campaign, notes=notes)
     except planner.PlanningError as exc:
         _set_campaign(campaign_id, Campaign.FAILED, str(exc))
         return
 
-    notes = []
     if campaign.caption_mode == Campaign.CAPTION_AI:
         if claude.is_configured():
             _set_campaign(campaign_id, Campaign.PLANNING, "Writing captions for the images…")
@@ -57,8 +57,13 @@ def generate_campaign(campaign_id: int) -> None:
         _set_campaign(
             campaign_id,
             Campaign.DRAFT,
-            "Days are planned. Type the captions for each day (Admin → Day posts), then use "
-            "'Render campaign' to create the videos and images.",
+            " ".join(
+                [
+                    "Days are planned. Type the captions for each day (Admin → Day posts), then use "
+                    "'Render campaign' to create the videos and images.",
+                    *notes,
+                ]
+            ),
         )
         return
     render_campaign.delay(campaign_id, " ".join(notes))
@@ -67,17 +72,20 @@ def generate_campaign(campaign_id: int) -> None:
 def _write_ai_captions(campaign: Campaign) -> list[str]:
     themes: list[str] = []
     for day in campaign.day_posts.all():
-        try:
-            theme, caps = ai_captions.generate_for_day(day, themes)
-        except claude.ClaudeError as exc:
-            log.warning("Caption generation failed for %s: %s", day, exc)
-            return [f"AI captions stopped at day {day.day_number}: {exc}"]
-        themes.append(theme)
-        day.theme = theme
-        day.save(update_fields=["theme"])
-        for link, cap in zip(day.image_links.order_by("position"), caps):
-            link.caption = cap
-            link.save(update_fields=["caption"])
+        # One request per image set (vertical and horizontal sets have different images).
+        for index, group in enumerate(day.groups()):
+            try:
+                theme, caps = ai_captions.generate_for_day(day, themes, group)
+            except claude.ClaudeError as exc:
+                log.warning("Caption generation failed for %s: %s", day, exc)
+                return [f"AI captions stopped at day {day.day_number}: {exc}"]
+            if index == 0:
+                themes.append(theme)
+                day.theme = theme
+                day.save(update_fields=["theme"])
+            for link, cap in zip(day.links(group), caps):
+                link.caption = cap
+                link.save(update_fields=["caption"])
     return []
 
 
@@ -146,7 +154,7 @@ def _make_plan(output_id: int, replan: bool = True, allow_retry: bool = False) -
     if output.plan and not replan:
         return
     campaign = output.day_post.campaign
-    images = output.day_post.ordered_images()
+    images = output.images()
     if not campaign.use_viral_plan:
         plan = viral.fallback_plan(output, len(images), "AI viral plan is turned off for this campaign.")
     elif not claude.is_configured():
@@ -276,7 +284,7 @@ def _render(output: PlatformOutput) -> None:
     spec = output.target.spec
     use_captions = campaign.caption_mode != Campaign.CAPTION_NONE
     plan = output.plan or {}
-    links = list(day.image_links.select_related("image").order_by("position"))
+    links = output.image_links()  # this format's image set (portrait/landscape/shared)
     if not links:
         raise RuntimeError("This day has no images")
     # The viral plan may put the strongest image first.

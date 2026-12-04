@@ -146,8 +146,8 @@ def build_user_content(output, previous_titles: list[str], feedback: list[str] |
     campaign = day.campaign
     spec = output.target.spec
     pspec = platforms.get_platform(spec.platform)
-    images = day.ordered_images()
-    captions = [c for c in day.captions() if c]
+    images = output.images()
+    captions = [c for c in output.captions() if c]
     descriptions = [img.description for img in images if img.description]
 
     lines = [

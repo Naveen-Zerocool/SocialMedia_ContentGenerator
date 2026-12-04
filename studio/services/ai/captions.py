@@ -31,10 +31,10 @@ SYSTEM = (
 )
 
 
-def generate_for_day(day_post, previous_themes: list[str]) -> tuple[str, list[str]]:
+def generate_for_day(day_post, previous_themes: list[str], group: str | None = None) -> tuple[str, list[str]]:
     """Return (theme, captions in image order) for a DayPost."""
     campaign = day_post.campaign
-    images = day_post.ordered_images()
+    images = day_post.ordered_images(group)
     text = "\n".join(
         [
             f"Write one on-image caption for each of the {len(images)} images below, in "
