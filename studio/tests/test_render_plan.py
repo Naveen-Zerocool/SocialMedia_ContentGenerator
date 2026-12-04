@@ -30,10 +30,13 @@ class RenderWithPlanTests(TempMediaMixin, TestCase):
         self.carousel = CampaignTarget.objects.create(campaign=self.campaign, platform="instagram", format="carousel")
         build_day_posts(self.campaign)
         self.day = self.campaign.day_posts.get()
-        self.links = list(self.day.image_links.order_by("position"))
 
     def out(self, target):
-        return PlatformOutput.objects.get(day_post=self.day, target=target)
+        return PlatformOutput.objects.select_related("day_post__campaign", "target").get(day_post=self.day, target=target)
+
+    def links(self, target):
+        """The image set this target's output uses (vertical and 16:9 formats have their own)."""
+        return self.out(target).image_links()
 
     def test_short_uses_plan_pacing_order_and_hook(self):
         o = self.out(self.short)
@@ -48,7 +51,7 @@ class RenderWithPlanTests(TempMediaMixin, TestCase):
         # The thumbnail comes from the first clip, which must be the plan's first image (index 2).
         with Image.open(o.thumbnail.path) as thumb:
             r, g, b = thumb.convert("RGB").resize((1, 1)).getpixel((0, 0))
-        expected = self.links[2].image
+        expected = self.links(self.short)[2].image
         with Image.open(expected.image.path) as src:
             er, eg, eb = src.convert("RGB").resize((1, 1)).getpixel((0, 0))
         self.assertLess(abs(r - er) + abs(g - eg) + abs(b - eb), 120)
@@ -62,7 +65,7 @@ class RenderWithPlanTests(TempMediaMixin, TestCase):
         self.assertEqual(o.media_status, PlatformOutput.DONE, o.media_error)
         with Image.open(o.thumbnail.path) as thumb:
             self.assertEqual(thumb.size, (1280, 720))
-            plain = image_ops.make_thumbnail(self.links[0].image.image.path, (1280, 720))
+            plain = image_ops.make_thumbnail(self.links(self.long)[0].image.image.path, (1280, 720))
             self.assertIsNotNone(ImageChops.difference(thumb.convert("RGB"), plain).getbbox())
 
     def test_auto_pacing_without_plan_uses_format_default(self):
