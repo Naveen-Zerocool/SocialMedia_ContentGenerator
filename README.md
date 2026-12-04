@@ -83,6 +83,9 @@ docker compose exec web python manage.py seed_demo --campaign
    - *Days*: any number from 1 to 365 (e.g. 7, 14, 30), and the *start date*.
    - *Platforms & formats*: tick any combination (for example YouTube Short + Instagram
      carousel + X video).
+   - *Image shapes*: **Match** (default) gives portrait images to vertical formats and
+     landscape images to 16:9 formats; **Every image** uses all images in every format
+     (other shapes get a blurred background). See below.
    - *Images per post* (3–5), *music* (none / my library / generate),
      *text on images* (none / AI / type my own).
    - *Seconds per image*: leave **empty for Auto** (the AI picks the pacing per platform:
@@ -91,7 +94,10 @@ docker compose exec web python manage.py seed_demo --campaign
    - *Images*: leave empty to use all active images, or pick specific ones.
    - *AI viral plan* and *hook and call-to-action text* (both on by default). See below.
    - Optional: *let Claude search the web for trending keywords*. This is slower and costs more.
-4. Click **Save and generate content**. The campaign page shows live progress.
+4. Click **Save and generate content**. The campaign page shows live progress, plus when
+   generation **started**, when it **finished** and the **time taken** (also on the campaign
+   list and in the admin). Times use `TIME_ZONE` from `.env` (default UTC, e.g. `Asia/Kolkata`).
+   "Re-render" and "Retry failed" start a new timing run; re-rendering a single output doesn't.
 5. Open a **day**. Each platform has its own tab:
    - Watch the video / view the images, then **Download**.
    - Edit the text if you like (**Save changes**), then **Copy** single fields or
@@ -125,6 +131,16 @@ order, standard pacing, general posting times) and the card says so.
 
 - Every image is used once before any image repeats. After that the images are reshuffled,
   and no two days get the same set of images (as long as enough combinations exist).
+  Example: 25 images, 5 days, 5 images per video means every image is used exactly once.
+- **Image shapes, Match (default):** vertical formats (Shorts, Reels, 4:5 posts and carousels)
+  draw from your **portrait** images and 16:9 formats from your **landscape** images. Each
+  set has its own rotation, so with 25 portrait and 25 landscape images, 5 days of
+  Shorts + 16:9 videos use each image exactly once. Formats of the same shape on the same day
+  share their images (a Short and a Reel on day 3 show the same portrait set). If there
+  are too few images of a shape, square images are added, then any image (shown on a
+  blurred background), and the campaign status tells you so.
+- **Image shapes, Every image:** all formats share one image set per day, whatever its
+  shape. Images that don't match a format are shown whole on a blurred background.
 - In library mode, songs are picked at random, never the same song two days in a row.
 - In generated mode, every day gets its own unique track (ambient or lo-fi style, random
   key and tempo).
