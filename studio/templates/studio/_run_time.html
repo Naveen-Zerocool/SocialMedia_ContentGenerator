@@ -1,0 +1,8 @@
+{# Start time, end time and time taken of the campaign's last generation run. #}
+{% if campaign.generation_started_at %}
+<dl class="run-time small" id="run-time">
+  <div><dt>Started</dt><dd>{{ campaign.generation_started_at|date:"M j, Y H:i:s T" }}</dd></div>
+  <div><dt>Finished</dt><dd id="run-finished">{% if campaign.generation_finished_at %}{{ campaign.generation_finished_at|date:"M j, Y H:i:s T" }}{% else %}still running…{% endif %}</dd></div>
+  <div><dt>{% if campaign.generation_finished_at %}Time taken{% else %}Running for{% endif %}</dt><dd id="run-duration">{{ campaign.generation_time_display }}</dd></div>
+</dl>
+{% endif %}

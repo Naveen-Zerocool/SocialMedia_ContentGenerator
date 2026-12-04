@@ -16,6 +16,8 @@
     if (chip) { chip.className = "chip " + data.status; chip.textContent = data.status_display; }
     const msg = document.getElementById("status-message");
     if (msg) msg.textContent = data.message;
+    const runTime = document.getElementById("run-duration");
+    if (runTime && data.run && data.run.display) runTime.textContent = data.run.display;
     Object.entries(data.outputs).forEach(([pk, state]) => {
       document.querySelectorAll('.chip[data-output="' + pk + '"]').forEach((c) => {
         c.className = "chip " + state;

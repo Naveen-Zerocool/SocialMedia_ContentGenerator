@@ -128,10 +128,16 @@ class MusicTrackAdmin(BulkUploadMixin, admin.ModelAdmin):
 @admin.register(Campaign)
 class CampaignAdmin(admin.ModelAdmin):
     form = CampaignAdminForm
-    list_display = ("name", "language", "days", "start_date", "target_list", "status", "view_link", "created_at")
+    list_display = (
+        "name", "language", "days", "start_date", "target_list", "status",
+        "generation_started_at", "generation_finished_at", "time_taken", "view_link",
+    )
     list_filter = ("status", "language", "days")
     search_fields = ("name", "topic")
-    readonly_fields = ("status", "status_message", "created_at", "updated_at")
+    readonly_fields = (
+        "status", "status_message", "generation_started_at", "generation_finished_at", "time_taken",
+        "created_at", "updated_at",
+    )
     filter_horizontal = ("images",)
     fieldsets = (
         ("About the content", {"fields": ("name", "topic", "target_audience", "tone", "language")}),
@@ -139,7 +145,10 @@ class CampaignAdmin(admin.ModelAdmin):
         ("Where to post", {"fields": ("target_choices",)}),
         ("Media", {"fields": ("image_fit", "images_per_post", "seconds_per_image", "music_mode", "caption_mode", "images")}),
         ("AI options", {"fields": ("use_viral_plan", "viral_overlays", "use_web_search_for_trends")}),
-        ("Status", {"fields": ("status", "status_message", "created_at", "updated_at")}),
+        ("Status", {"fields": (
+            "status", "status_message", "generation_started_at", "generation_finished_at", "time_taken",
+            "created_at", "updated_at",
+        )}),
     )
 
     radio_fields = {"image_fit": admin.VERTICAL}
@@ -185,6 +194,12 @@ class CampaignAdmin(admin.ModelAdmin):
             self._run(request, [obj], studio_actions.start_generation)
             return redirect("studio:campaign_detail", pk=obj.pk)
         return super().response_change(request, obj)
+
+    @admin.display(description="Time taken")
+    def time_taken(self, obj):
+        if not obj.generation_started_at:
+            return "-"
+        return obj.generation_time_display + ("" if obj.generation_finished_at else " (running)")
 
     @admin.display(description="Platforms")
     def target_list(self, obj):

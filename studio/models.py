@@ -14,6 +14,18 @@ from .services import platforms, probe
 from .services.platforms import FORMAT_CHOICES, PLATFORM_CHOICES
 
 
+def format_duration(seconds: float) -> str:
+    """e.g. 45s, 7m 12s, 1h 03m."""
+    seconds = int(round(seconds))
+    hours, rest = divmod(seconds, 3600)
+    minutes, secs = divmod(rest, 60)
+    if hours:
+        return f"{hours}h {minutes:02d}m"
+    if minutes:
+        return f"{minutes}m {secs:02d}s"
+    return f"{secs}s"
+
+
 def _image_upload_to(instance, filename):
     return f"uploads/images/{filename}"
 
@@ -203,6 +215,14 @@ class Campaign(models.Model):
     )
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=DRAFT, editable=False)
     status_message = models.TextField(blank=True, editable=False)
+    generation_started_at = models.DateTimeField(
+        "Generation started", null=True, blank=True, editable=False,
+        help_text="When the last full generation (or re-render / retry) of this campaign started.",
+    )
+    generation_finished_at = models.DateTimeField(
+        "Generation finished", null=True, blank=True, editable=False,
+        help_text="When every video, image and text of that run was finished (or it failed).",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -251,6 +271,23 @@ class Campaign(models.Model):
         if suggested:
             return platforms.clamp_seconds(fmt, suggested)
         return platforms.pacing_for(fmt)["default"]
+
+    @property
+    def generation_seconds(self) -> float | None:
+        """Time taken by the last run; while it's still running, the time so far."""
+        if not self.generation_started_at:
+            return None
+        from django.utils import timezone
+
+        end = self.generation_finished_at or timezone.now()
+        return max((end - self.generation_started_at).total_seconds(), 0.0)
+
+    @property
+    def generation_time_display(self) -> str:
+        seconds = self.generation_seconds
+        if seconds is None:
+            return "-"
+        return format_duration(seconds)
 
     @property
     def is_busy(self) -> bool:

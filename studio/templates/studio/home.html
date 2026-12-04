@@ -29,6 +29,7 @@
     <div class="meta">{{ row.targets }}</div>
     <div class="progress" title="{{ p.percent }}%"><span style="width:{{ p.percent }}%"></span></div>
     <div class="meta">{{ p.outputs }} outputs · {{ p.posted }} posted{% if p.failed %} · <span class="error">{{ p.failed }} failed</span>{% endif %}</div>
+    {% if c.generation_started_at %}<div class="meta">{% if c.generation_finished_at %}Generated in {{ c.generation_time_display }} · {{ c.generation_finished_at|date:"M j, H:i" }}{% else %}Running for {{ c.generation_time_display }}{% endif %}</div>{% endif %}
   </a>
   {% endwith %}{% endfor %}
 </div>

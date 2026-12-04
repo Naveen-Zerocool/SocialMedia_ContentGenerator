@@ -100,6 +100,12 @@ def campaign_status(request, pk):
             "busy": campaign.is_busy,
             "progress": campaign.progress(),
             "outputs": states,
+            "run": {
+                "started": campaign.generation_started_at.isoformat() if campaign.generation_started_at else None,
+                "finished": campaign.generation_finished_at.isoformat() if campaign.generation_finished_at else None,
+                "seconds": campaign.generation_seconds,
+                "display": campaign.generation_time_display,
+            },
         }
     )
 

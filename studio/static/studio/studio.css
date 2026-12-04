@@ -80,3 +80,7 @@ form.inline { display: inline; }
 .strategy dt { color: var(--muted); }
 .strategy dd { margin: 0; }
 .strategy .tips { margin: 6px 0 10px; padding-left: 18px; }
+.run-time { display: flex; flex-wrap: wrap; gap: 6px 24px; margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.run-time div { display: flex; gap: 6px; }
+.run-time dt { color: var(--muted); }
+.run-time dd { margin: 0; font-weight: 600; }

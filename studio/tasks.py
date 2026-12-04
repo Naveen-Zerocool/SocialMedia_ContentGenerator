@@ -18,6 +18,7 @@ from celery import group, shared_task
 from django.core.files import File
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 
 from .models import Campaign, DayPost, MusicTrack, OutputFile, PlatformOutput
 from .services import image_ops, music_synth, planner, platforms, video
@@ -29,6 +30,20 @@ log = logging.getLogger(__name__)
 
 def _set_campaign(campaign_id: int, status: str, message: str = "") -> None:
     Campaign.objects.filter(pk=campaign_id).update(status=status, status_message=message)
+    if status in (Campaign.DONE, Campaign.FAILED):
+        _finish_run(campaign_id)
+
+
+def _start_run(campaign_id: int) -> None:
+    """Record when a generation run (generate, re-render or retry) starts."""
+    Campaign.objects.filter(pk=campaign_id).update(generation_started_at=timezone.now(), generation_finished_at=None)
+
+
+def _finish_run(campaign_id: int) -> None:
+    """Record when the run finished. Later single-output updates don't move it."""
+    Campaign.objects.filter(
+        pk=campaign_id, generation_started_at__isnull=False, generation_finished_at__isnull=True
+    ).update(generation_finished_at=timezone.now())
 
 
 # --- Orchestration ----------------------------------------------------------
@@ -37,6 +52,7 @@ def _set_campaign(campaign_id: int, status: str, message: str = "") -> None:
 def generate_campaign(campaign_id: int) -> None:
     """Plan the days (and AI captions), then start rendering."""
     campaign = Campaign.objects.get(pk=campaign_id)
+    _start_run(campaign_id)
     _set_campaign(campaign_id, Campaign.PLANNING, "Choosing images and music for each day…")
     notes: list[str] = []
     try:
@@ -66,7 +82,7 @@ def generate_campaign(campaign_id: int) -> None:
             ),
         )
         return
-    render_campaign.delay(campaign_id, " ".join(notes))
+    render_campaign.delay(campaign_id, " ".join(notes), False, True)  # same run: keep the start time
 
 
 def _write_ai_captions(campaign: Campaign) -> list[str]:
@@ -90,9 +106,14 @@ def _write_ai_captions(campaign: Campaign) -> list[str]:
 
 
 @shared_task
-def render_campaign(campaign_id: int, note: str = "", only_failed: bool = False) -> None:
-    """Create generated music if needed, then queue media and text tasks."""
+def render_campaign(campaign_id: int, note: str = "", only_failed: bool = False, continue_run: bool = False) -> None:
+    """Create generated music if needed, then queue media and text tasks.
+
+    ``continue_run`` is True when called by generate_campaign (the run already started).
+    """
     campaign = Campaign.objects.get(pk=campaign_id)
+    if not continue_run:
+        _start_run(campaign_id)
     outputs = PlatformOutput.objects.filter(day_post__campaign=campaign).select_related("target", "day_post")
     if only_failed:
         outputs = outputs.filter(

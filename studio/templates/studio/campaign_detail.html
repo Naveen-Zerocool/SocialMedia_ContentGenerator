@@ -33,6 +33,7 @@
   </div>
   <div class="progress"><span id="progress-bar" style="width:{{ progress.percent }}%"></span></div>
   <div class="small" id="status-message">{{ campaign.status_message }}</div>
+  {% include "studio/_run_time.html" %}
 </div>
 
 {% if days %}
